@@ -1,5 +1,5 @@
 <div>
-    <x-welcome-banner />
+    {{-- <x-welcome-banner /> --}}
 
     <div class="store-container">
         <div class="grid gap-5 border-b border-ink/15 py-6 sm:grid-cols-3 sm:gap-8">
