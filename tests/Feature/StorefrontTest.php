@@ -330,19 +330,28 @@ class StorefrontTest extends TestCase
             ->set('shipping', $this->address())->call('saveAddress', 'shipping')
             ->set('chosenShipping', 'existing')->call('saveShippingOption')
             ->assertSet('currentStep', 4)
+            ->assertSee('Transferencia bancaria')
+            ->assertSee('Tarjeta bancaria')
+            ->assertSee('Próximamente disponible.')
             ->call('checkout')->assertHasNoErrors()
             ->assertRedirect(route('checkout-success.view'));
 
         $order = Order::query()->sole();
         $this->assertSame('payment-offline', $order->status);
+        $this->assertSame('bank-transfer', data_get($order->meta, 'payment_method'));
+        $this->assertSame('ES00 0000 0000 0000 0000 0000', data_get($order->meta, 'bank_transfer.iban'));
         $this->assertNotNull($order->placed_at);
         $this->assertSame(2500, $order->total->value);
         $this->assertDatabaseHas('lunar_order_lines', [
             'order_id' => $order->id, 'identifier' => $variant->sku, 'quantity' => 1,
         ]);
+        config(['lunar.payments.types.bank-transfer.iban' => 'changed']);
         $this->get('/checkout/success')->assertOk()->assertSee($order->reference)
             ->assertSee('Pago pendiente')
-            ->assertSee('No se ha realizado ningún cargo online.');
+            ->assertSee('No se ha realizado ningún cargo online.')
+            ->assertSee('Tienda de prueba')
+            ->assertSee('ES00 0000 0000 0000 0000 0000')
+            ->assertDontSee('changed');
         $this->get('/checkout/success')->assertOk()->assertSee($order->reference);
         $this->get('/checkout')->assertRedirect(route('home'));
         $this->assertDatabaseCount('lunar_orders', 1);
@@ -363,6 +372,39 @@ class StorefrontTest extends TestCase
             ->call('checkout')->assertHasNoErrors()
             ->assertRedirect(route('checkout-success.view'));
         $this->assertDatabaseCount('lunar_orders', 1);
+    }
+
+    public function test_unavailable_card_payment_cannot_be_submitted(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        CartSession::manager()->add($variant);
+
+        Livewire::test(CheckoutPage::class)
+            ->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->set('paymentMethod', 'redsys')->call('checkout')
+            ->assertHasErrors('paymentMethod');
+
+        $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    #[TestWith(['account_holder'])]
+    #[TestWith(['iban'])]
+    public function test_transfer_requires_configured_bank_details(string $missingField): void
+    {
+        $this->prepareStorefront();
+        config(["lunar.payments.types.bank-transfer.{$missingField}" => ' ']);
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        CartSession::manager()->add($variant);
+
+        Livewire::test(CheckoutPage::class)
+            ->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->call('checkout')->assertHasErrors('checkout')
+            ->assertSee('La transferencia bancaria no está disponible');
+
+        $this->assertDatabaseCount('lunar_orders', 0);
     }
 
     public function test_resuming_a_draft_uses_the_current_cart_quantities_and_totals(): void
@@ -398,7 +440,11 @@ class StorefrontTest extends TestCase
 
     private function prepareStorefront(): void
     {
-        config(['scout.driver' => null]);
+        config([
+            'scout.driver' => null,
+            'lunar.payments.types.bank-transfer.account_holder' => 'Tienda de prueba',
+            'lunar.payments.types.bank-transfer.iban' => 'ES00 0000 0000 0000 0000 0000',
+        ]);
         app()->setLocale('en');
         Channel::factory()->create(['default' => true]);
         Currency::factory()->create(['code' => 'EUR', 'default' => true, 'exchange_rate' => 1]);

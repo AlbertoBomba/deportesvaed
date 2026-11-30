@@ -4,8 +4,19 @@
     </div>
     @if ($currentStep >= $step)
         <form wire:submit="checkout" class="p-6 space-y-4">
+            <fieldset class="space-y-3">
+                <legend class="mb-3 text-sm font-bold">Método de pago</legend>
+                <label class="flex items-start gap-3 rounded-xl border border-ink/10 p-4">
+                    <input type="radio" name="paymentMethod" value="bank-transfer" wire:model="paymentMethod" class="mt-1">
+                    <span class="text-sm"><strong class="block">Transferencia bancaria</strong>Recibirás los datos bancarios al confirmar el pedido.</span>
+                </label>
+                <label class="flex items-start gap-3 rounded-xl border border-ink/10 p-4 text-muted">
+                    <input type="radio" name="paymentMethod" value="redsys" disabled class="mt-1">
+                    <span class="text-sm"><strong class="block">Tarjeta bancaria</strong>Próximamente disponible.</span>
+                </label>
+            </fieldset>
             <p class="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm leading-6 text-orange-900">
-                El pago se realiza fuera de la web. No te pediremos datos de tarjeta ni se realizará ningún cargo online. Tu pedido quedará pendiente de pago.
+                Tu pedido quedará pendiente hasta que recibamos y comprobemos la transferencia. No se realizará ningún cargo online.
             </p>
             <button class="button-primary w-full sm:w-auto"
                     type="submit" wire:loading.attr="disabled" wire:target="checkout">

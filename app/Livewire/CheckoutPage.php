@@ -30,6 +30,8 @@ class CheckoutPage extends Component
 
     public ?string $chosenShipping = null;
 
+    public string $paymentMethod = 'bank-transfer';
+
     #[Locked]
     public array $steps = [
         'shipping_address' => 1,
@@ -155,6 +157,19 @@ class CheckoutPage extends Component
                     ]);
                 }
 
+                $this->validate([
+                    'paymentMethod' => ['required', Rule::in(['bank-transfer'])],
+                ]);
+
+                $accountHolder = trim((string) config('lunar.payments.types.bank-transfer.account_holder'));
+                $iban = trim((string) config('lunar.payments.types.bank-transfer.iban'));
+
+                if ($accountHolder === '' || $iban === '') {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'La transferencia bancaria no está disponible en este momento. Contacta con la tienda.',
+                    ]);
+                }
+
                 // Re-run Lunar's stock and availability validators, including resumed draft orders.
                 $cart->updateLines($cart->lines->map(fn ($line) => [
                     'id' => $line->id,
@@ -162,7 +177,12 @@ class CheckoutPage extends Component
                 ]));
 
                 $order = $cart->createOrder();
-                $payment = Payments::driver('cash-in-hand')->order($order)->authorize();
+                $payment = Payments::driver('bank-transfer')->order($order)->withData([
+                    'meta' => [
+                        'payment_method' => 'bank-transfer',
+                        'bank_transfer' => ['account_holder' => $accountHolder, 'iban' => $iban],
+                    ],
+                ])->authorize();
 
                 if (! $payment?->success || ! $payment->orderId) {
                     throw ValidationException::withMessages([

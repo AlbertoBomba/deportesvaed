@@ -42,8 +42,14 @@ Para desarrollo de estilos tambien puedes usar `npm run dev`.
   deben tener URL y disponibilidad. Configura precios, moneda, impuestos,
   variantes, inventario e imagenes desde Lunar.
 - La busqueda usa la base de datos; no requiere Meilisearch ni importar un indice.
-- El checkout usa `cash-in-hand` de `config/lunar/payments.php`: crea un pedido
-  con pago offline pendiente, no cobra tarjetas ni incluye Stripe.
+- El checkout acepta transferencia bancaria y crea el pedido con pago offline
+  pendiente. Configura `BANK_TRANSFER_ACCOUNT_HOLDER` y `BANK_TRANSFER_IBAN`
+  en el entorno antes de aceptar pedidos; el cliente verá los datos, el importe
+  y la referencia al confirmar. Comprueba la transferencia y actualiza el estado
+  manualmente en Lunar. No se envían instrucciones por correo automáticamente.
+- La opción de tarjeta se muestra deshabilitada. Redsys aún no está integrado:
+  hará falta contratar y configurar el TPV, implementar la redirección y verificar
+  las notificaciones firmadas antes de aceptar pagos.
 - Los envios usan exclusivamente las opciones que proporcione `ShippingManifest`
   de Lunar. No se registra la tarifa ficticia del starter. Si no tienes un
   proveedor/modificador de envios configurado, se muestra un aviso y no se puede
