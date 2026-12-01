@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "23db939808024829bf2f48b898bd9abe",
+    "content-hash": "98fd2b51a938e8050843c8fb166cd878",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4373,6 +4373,68 @@
                 "source": "https://github.com/lunarphp/nestedset/tree/1.0.0"
             },
             "time": "2026-06-01T14:48:29+00:00"
+        },
+        {
+            "name": "lunarphp/table-rate-shipping",
+            "version": "1.5.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/lunarphp/table-rate-shipping.git",
+                "reference": "b541271aca1d457ba18e93a70bf2535c773d8abd"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/lunarphp/table-rate-shipping/zipball/b541271aca1d457ba18e93a70bf2535c773d8abd",
+                "reference": "b541271aca1d457ba18e93a70bf2535c773d8abd",
+                "shasum": ""
+            },
+            "require": {
+                "lunarphp/lunar": "self.version",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "lunar": {
+                    "name": "Table Rate Shipping"
+                },
+                "laravel": {
+                    "providers": [
+                        "Lunar\\Shipping\\ShippingServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Lunar\\Shipping\\": "src",
+                    "Lunar\\Shipping\\Database\\State\\": "database/state",
+                    "Lunar\\Shipping\\Database\\Factories\\": "database/factories"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Lunar",
+                    "homepage": "https://lunarphp.io/"
+                }
+            ],
+            "description": "Lunar Table Rate Shipping Addon",
+            "keywords": [
+                "cart",
+                "e-commerce",
+                "ecommerce",
+                "headless",
+                "laravel",
+                "lunar",
+                "shop",
+                "store"
+            ],
+            "support": {
+                "source": "https://github.com/lunarphp/table-rate-shipping/tree/1.5.0"
+            },
+            "time": "2026-08-26T14:50:51+00:00"
         },
         {
             "name": "maennchen/zipstream-php",
@@ -12915,5 +12977,5 @@
         "php": "^8.3"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.6.0"
 }

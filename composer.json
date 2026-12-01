@@ -10,7 +10,8 @@
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^3.8",
-        "lunarphp/lunar": "^1.5"
+        "lunarphp/lunar": "^1.5",
+        "lunarphp/table-rate-shipping": "1.5.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

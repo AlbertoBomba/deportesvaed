@@ -21,7 +21,7 @@ Las vistas iniciales mantienen el ingles del starter.
 ### Desarrollo
 
 Ejecuta estos comandos en el entorno que tenga acceso a tu base de datos
-configurada. La integracion no cambia esa conexion ni necesita migraciones nuevas.
+configurada. La integracion no cambia esa conexion.
 
 ```sh
 composer install
@@ -50,10 +50,16 @@ Para desarrollo de estilos tambien puedes usar `npm run dev`.
 - La opción de tarjeta se muestra deshabilitada. Redsys aún no está integrado:
   hará falta contratar y configurar el TPV, implementar la redirección y verificar
   las notificaciones firmadas antes de aceptar pagos.
-- Los envios usan exclusivamente las opciones que proporcione `ShippingManifest`
-  de Lunar. No se registra la tarifa ficticia del starter. Si no tienes un
-  proveedor/modificador de envios configurado, se muestra un aviso y no se puede
-  finalizar un pedido fisico. Los productos digitales no requieren envio.
+- Los envios usan el complemento oficial `lunarphp/table-rate-shipping` y
+  `ShippingManifest`. Por seguridad esta desactivado hasta preparar su base de
+  datos: con la tienda en mantenimiento, configura
+  `LUNAR_SHIPPING_TABLES_ENABLED=true`, ejecuta `php artisan config:clear` y
+  despues `php artisan migrate --no-interaction` en el entorno que corresponda
+  (en produccion, añade `--force` cuando estes preparado). Despues configura
+  zonas, metodos y tarifas en el panel de Lunar;
+  el personal necesita el permiso `shipping:manage`. No se crean tarifas por
+  defecto: sin una tarifa aplicable no se puede finalizar un pedido fisico.
+  Los productos digitales no requieren envio.
 - La confirmacion solo muestra el ultimo pedido realizado desde esa sesion.
 - El starter original es una demostracion. Antes de publicar, revisa metodos de
   envio, impuestos, pago, correos transaccionales y textos legales de tu tienda.

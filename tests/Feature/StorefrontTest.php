@@ -32,6 +32,9 @@ use Lunar\Models\ProductOptionValue;
 use Lunar\Models\ProductVariant;
 use Lunar\Models\TaxClass;
 use Lunar\Models\TaxZone;
+use Lunar\Shipping\Models\ShippingMethod;
+use Lunar\Shipping\Models\ShippingRate;
+use Lunar\Shipping\Models\ShippingZone;
 use PHPUnit\Framework\Attributes\TestWith;
 use Spatie\MediaLibrary\Conversions\Jobs\PerformConversionsJob;
 use Tests\TestCase;
@@ -301,6 +304,41 @@ class StorefrontTest extends TestCase
             ->call('checkout')->assertHasErrors('checkout');
 
         $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    public function test_configured_shipping_rate_is_available_in_checkout(): void
+    {
+        $this->prepareStorefront();
+        $zone = ShippingZone::factory()->create(['name' => 'España', 'type' => 'countries']);
+        $zone->countries()->attach(Country::query()->where('iso2', 'ES')->firstOrFail());
+        $method = ShippingMethod::factory()->create([
+            'name' => 'Envío estándar', 'code' => 'standard', 'driver' => 'flat-rate',
+        ]);
+        $method->customerGroups()->attach(CustomerGroup::getDefault(), ['enabled' => true, 'visible' => true]);
+        $rate = ShippingRate::factory()->create([
+            'shipping_method_id' => $method->id, 'shipping_zone_id' => $zone->id, 'enabled' => true,
+        ]);
+        Price::factory()->create([
+            'priceable_type' => $rate->getMorphClass(), 'priceable_id' => $rate->id,
+            'currency_id' => Currency::getDefault()->id, 'price' => 500, 'min_quantity' => 1,
+        ]);
+        CartSession::manager()->add($this->variant());
+
+        Livewire::test(CheckoutPage::class)
+            ->set('shipping', $this->address())->call('saveAddress', 'shipping')
+            ->assertSee('Envío estándar')
+            ->set('chosenShipping', 'standard')->call('saveShippingOption')
+            ->assertHasNoErrors()
+            ->call('checkout')->assertHasNoErrors()
+            ->assertRedirect(route('checkout-success.view'));
+
+        $this->assertSame(2500, Order::query()->sole()->total->value);
+    }
+
+    public function test_shipping_configuration_routes_require_login(): void
+    {
+        $this->get('/lunar/shipping-methods')->assertRedirect('/lunar/login');
+        $this->get('/lunar/shipping-zones')->assertRedirect('/lunar/login');
     }
 
     public function test_checkout_cannot_skip_persisted_address_validation(): void
