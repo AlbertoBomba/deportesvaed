@@ -69,7 +69,7 @@ return [
     'statuses' => [
 
         'awaiting-payment' => [
-            'label' => 'Awaiting Payment',
+            'label' => 'Pendiente de pago',
             'color' => '#848a8c',
             'mailers' => [],
             'notifications' => [],
@@ -77,7 +77,7 @@ return [
         ],
 
         'payment-offline' => [
-            'label' => 'Payment Offline',
+            'label' => 'Pago pendiente de comprobación',
             'color' => '#0A81D7',
             'mailers' => [],
             'notifications' => [],
@@ -85,7 +85,7 @@ return [
         ],
 
         'payment-received' => [
-            'label' => 'Payment Received',
+            'label' => 'Pago recibido',
             'color' => '#6a67ce',
             'mailers' => [],
             'notifications' => [],
@@ -93,7 +93,7 @@ return [
         ],
 
         'dispatched' => [
-            'label' => 'Dispatched',
+            'label' => 'Enviado',
             'mailers' => [],
             'notifications' => [],
             'favourite' => true,

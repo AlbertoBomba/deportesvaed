@@ -43,6 +43,25 @@ class StorefrontTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_shipping_schedule_is_translated_into_spanish(): void
+    {
+        app()->setLocale('es');
+
+        $this->assertSame('Horario de disponibilidad', __('lunarpanel.shipping::shippingmethod.form.schedule.label'));
+        $this->assertSame('Lunes', __('lunarpanel.shipping::shippingmethod.form.schedule.days.monday'));
+        $this->assertSame('Domingo', __('lunarpanel.shipping::shippingmethod.form.schedule.days.sunday'));
+        $this->assertSame('Desde', __('lunarpanel.shipping::shippingmethod.form.schedule.from.label'));
+        $this->assertSame('Hasta', __('lunarpanel.shipping::shippingmethod.form.schedule.to.label'));
+        $this->assertSame('Peso mínimo', __('lunarpanel.shipping::shippingmethod.form.min_weight.label'));
+        $this->assertSame('Nombre', __('lunarpanel.shipping::shippingmethod.form.name.label'));
+        $this->assertSame('Sincronizar precios', __('lunarpanel::currency.table.sync_prices.label'));
+        $this->assertSame('Clientes', __('lunarpanel::discount.relationmanagers.customers.title'));
+        $this->assertSame('Borrador', __('lunarpanel::product.tabs.draft'));
+        $this->assertSame('Añadir regla', __('lunarpanel.shipping::discounts.shipping_discount.form.methods.add_label'));
+        $this->assertSame('Activado', __('lunarpanel.shipping::relationmanagers.shipping_rates.table.enabled.label'));
+        $this->assertSame('No se ha podido cargar.', __('filament::loading.error'));
+    }
+
     public function test_catalog_shows_only_published_available_products(): void
     {
         $this->prepareStorefront();
