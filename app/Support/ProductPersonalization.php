@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
+use Lunar\Models\Cart;
+use Lunar\Models\CartLine;
+use Lunar\Models\OrderLine;
+use Lunar\Models\Product;
+use RuntimeException;
+
+class ProductPersonalization
+{
+    public const OPTIONS = [
+        'back_name' => ['handle' => 'personalizacion_espalda_nombre', 'label' => 'Nombre del jugador', 'zone' => 'Espalda', 'kind' => 'text'],
+        'back_number' => ['handle' => 'personalizacion_espalda_numero', 'label' => 'Número', 'zone' => 'Espalda', 'kind' => 'number'],
+        'back_sponsor' => ['handle' => 'personalizacion_espalda_sponsor', 'label' => 'Sponsor', 'zone' => 'Espalda', 'kind' => 'image'],
+        'front_crest' => ['handle' => 'personalizacion_frontal_escudo', 'label' => 'Escudo del equipo', 'zone' => 'Frontal', 'kind' => 'image'],
+        'front_sponsor' => ['handle' => 'personalizacion_frontal_sponsor', 'label' => 'Sponsor', 'zone' => 'Frontal', 'kind' => 'image'],
+        'right_sleeve' => ['handle' => 'personalizacion_manga_derecha', 'label' => 'Manga derecha', 'zone' => 'Manga derecha', 'kind' => 'contact'],
+        'left_sleeve' => ['handle' => 'personalizacion_manga_izquierda', 'label' => 'Manga izquierda', 'zone' => 'Manga izquierda', 'kind' => 'contact'],
+    ];
+
+    public const ZONE_PRICE_EUR = 2;
+
+    public static function available(Product $product): array
+    {
+        return array_filter(self::OPTIONS, fn (array $option): bool => (bool) $product->attribute_data?->get($option['handle'])?->getValue());
+    }
+
+    public static function price(array $selection, int $currencyFactor): int
+    {
+        $zones = [];
+
+        foreach (array_keys($selection) as $key) {
+            if (isset(self::OPTIONS[$key])) {
+                $zones[self::OPTIONS[$key]['zone']] = true;
+            }
+        }
+
+        return count($zones) * self::ZONE_PRICE_EUR * $currencyFactor;
+    }
+
+    public static function summary(array $personalization): array
+    {
+        $summary = [];
+
+        foreach ($personalization['options'] ?? [] as $key => $value) {
+            if (! isset(self::OPTIONS[$key])) {
+                continue;
+            }
+
+            $option = self::OPTIONS[$key];
+            $detail = match ($option['kind']) {
+                'text', 'number' => ': '.($value['value'] ?? ''),
+                'image' => ! empty($value['file']) ? ': imagen adjunta' : (! empty($value['file_deleted']) ? ': imagen eliminada' : ': imagen pendiente de envío'),
+                default => ': detalles por contacto',
+            };
+            $summary[] = $option['zone'].' - '.$option['label'].$detail;
+        }
+
+        if (! empty($personalization['notes'])) {
+            $summary[] = 'Observaciones: '.$personalization['notes'];
+        }
+
+        return $summary;
+    }
+
+    public static function stockIsAvailable(Cart $cart, array $quantities = []): bool
+    {
+        $groups = $cart->lines->groupBy(fn ($line): string => $line->purchasable_type.':'.$line->purchasable_id);
+
+        foreach ($groups as $lines) {
+            $quantity = $lines->sum(fn ($line): int => (int) ($quantities[$line->id] ?? $line->quantity));
+
+            if (! $lines->first()->purchasable->canBeFulfilledAtQuantity($quantity)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function removeUnreferencedImages(array $personalization): void
+    {
+        $imageKeys = array_keys(array_filter(self::OPTIONS, fn (array $option): bool => $option['kind'] === 'image'));
+
+        foreach ($imageKeys as $key) {
+            $path = data_get($personalization, "options.{$key}.file");
+            if (! is_string($path) || ! preg_match('/\Apersonalizations\/[a-zA-Z0-9]+\.(jpg|jpeg|png)\z/i', $path)) {
+                continue;
+            }
+
+            $referenced = fn (Builder $query): Builder => $query->where(function (Builder $query) use ($imageKeys, $path): void {
+                foreach ($imageKeys as $imageKey) {
+                    $query->orWhere("meta->personalization->options->{$imageKey}->file", $path);
+                }
+            });
+
+            if (CartLine::query()->where($referenced)->exists() || OrderLine::query()->where($referenced)->exists()) {
+                continue;
+            }
+
+            if (Storage::disk('local')->exists($path) && ! Storage::disk('local')->delete($path)) {
+                throw new RuntimeException('No se ha podido eliminar la imagen de la prenda retirada del carrito.');
+            }
+        }
+    }
+}

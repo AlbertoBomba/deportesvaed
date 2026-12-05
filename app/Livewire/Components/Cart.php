@@ -2,12 +2,14 @@
 
 namespace App\Livewire\Components;
 
+use App\Support\ProductPersonalization;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Component;
 use Lunar\Exceptions\Carts\CartException;
 use Lunar\Facades\CartSession;
 use Lunar\Models\Cart as CartModel;
+use RuntimeException;
 
 class Cart extends Component
 {
@@ -25,7 +27,7 @@ class Cart extends Component
     public function rules(): array
     {
         return [
-            'lines.*.id' => 'required|integer',
+            'lines.*.id' => 'required|integer|distinct',
             'lines.*.quantity' => 'required|integer|min:1|max:10000',
         ];
     }
@@ -66,6 +68,12 @@ class Cart extends Component
             return ['id' => (int) $line['id'], 'quantity' => (int) $line['quantity']];
         });
 
+        if (! ProductPersonalization::stockIsAvailable($cart, $lines->pluck('quantity', 'id')->all())) {
+            $this->addError('cart', 'No hay existencias suficientes para todas las unidades de este producto.');
+
+            return;
+        }
+
         try {
             $cart->updateLines($lines);
         } catch (CartException $exception) {
@@ -82,7 +90,14 @@ class Cart extends Component
     {
         $cart = $this->cart;
         abort_unless($cart && $cart->lines->contains('id', $id), 404);
+        $personalization = data_get($cart->lines->firstWhere('id', $id)->meta, 'personalization', []);
         $cart->remove($id);
+        try {
+            ProductPersonalization::removeUnreferencedImages($personalization);
+        } catch (RuntimeException $exception) {
+            report($exception);
+            $this->addError('cart', $exception->getMessage());
+        }
         $this->mapLines();
         $this->dispatch('cartUpdated');
     }
@@ -106,6 +121,7 @@ class Cart extends Component
                 'options' => $line->purchasable->getOptions()->implode(' / '),
                 'sub_total' => $line->subTotal->formatted(),
                 'unit_price' => $line->unitPrice->formatted(),
+                'personalization' => ProductPersonalization::summary(data_get($line->meta, 'personalization', [])),
             ];
         })->toArray();
     }

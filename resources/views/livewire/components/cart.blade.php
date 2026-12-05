@@ -22,6 +22,9 @@
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm font-bold">{{ $line['description'] }}</p>
                                 <p class="mt-1 text-xs text-muted">{{ $line['options'] }}</p>
+                                @foreach ($line['personalization'] as $detail)
+                                    <p class="mt-1 text-xs text-muted">{{ $detail }}</p>
+                                @endforeach
                                 <div class="mt-3 flex items-center gap-2">
                                     <label for="cart-quantity-{{ $line['id'] }}" class="sr-only">Cantidad de {{ $line['description'] }}</label>
                                     <input id="cart-quantity-{{ $line['id'] }}" class="w-16 rounded-lg border border-ink/15 bg-white p-2 text-xs" type="number" min="1" max="10000" step="1" wire:model.live="lines.{{ $index }}.quantity" />

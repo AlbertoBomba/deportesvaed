@@ -64,6 +64,40 @@ Para desarrollo de estilos tambien puedes usar `npm run dev`.
 - El starter original es una demostracion. Antes de publicar, revisa metodos de
   envio, impuestos, pago, correos transaccionales y textos legales de tu tienda.
 
+### Personalización de prendas
+
+Tras desplegar el código, instala los atributos de Lunar en la base de datos
+del entorno correspondiente y limpia la configuración almacenada en caché:
+
+```sh
+php artisan db:seed --class=ProductPersonalizationSeeder --force --no-interaction
+php artisan config:clear --no-interaction
+```
+
+El seeder es repetible y asigna los atributos a los tipos de producto existentes.
+Si se crea otro tipo, ejecuta el seeder de nuevo o asigna los atributos de
+personalización a ese tipo desde Lunar. En la edición de cada producto, activa
+solo las opciones disponibles en la sección **Personalización**.
+
+El cliente puede seleccionar nombre, número y sponsor en la espalda; escudo y
+sponsor en el frontal; y cada manga. Las imágenes de escudo y sponsors son
+opcionales, en PNG o JPG de hasta 5 MB; para diseños de mangas o archivos mayores
+debe contactar con la tienda. Las observaciones quedan asociadas a la línea del
+pedido. Todas las unidades de una línea llevan la misma personalización.
+
+Cada zona seleccionada cuesta 2 € por prenda antes de impuestos, con independencia
+del número de opciones de esa zona. Los descuentos del producto se aplican también
+al recargo. Esta función requiere moneda EUR y precios configurados sin impuestos
+incluidos (`LUNAR_STORE_INCLUSIVE_OF_TAX=false`).
+
+Las imágenes se guardan en el disco privado `local`, bajo
+`storage/app/private/personalizations`; el personal con permiso para gestionar
+pedidos puede descargarlas desde la línea del pedido y eliminarlas manualmente
+una vez confirmado el pedido.
+Los archivos de carritos abandonados no tienen purga automática. Asegúrate de
+que el almacenamiento es persistente y de que los límites de subida de PHP y del
+servidor web permiten imágenes de 5 MB y el tamaño adicional de la petición.
+
 ### Validacion
 
 ```sh

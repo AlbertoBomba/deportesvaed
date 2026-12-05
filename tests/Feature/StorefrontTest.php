@@ -6,16 +6,24 @@ use App\Livewire\CheckoutPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
 use App\Livewire\ProductPage;
+use App\Support\ProductPersonalization;
+use Database\Seeders\ProductPersonalizationSeeder;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Lunar\Admin\Filament\Resources\OrderResource\Pages\Components\OrderItemsTable;
+use Lunar\Admin\Filament\Resources\ProductResource\Pages\EditProduct;
+use Lunar\Admin\Models\Staff;
 use Lunar\DataTypes\Price as PriceValue;
 use Lunar\DataTypes\ShippingOption;
 use Lunar\Facades\CartSession;
 use Lunar\Facades\ShippingManifest;
 use Lunar\FieldTypes\Text;
+use Lunar\FieldTypes\Toggle;
 use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Cart;
 use Lunar\Models\Channel;
@@ -23,6 +31,7 @@ use Lunar\Models\Collection;
 use Lunar\Models\Country;
 use Lunar\Models\Currency;
 use Lunar\Models\CustomerGroup;
+use Lunar\Models\Discount;
 use Lunar\Models\Language;
 use Lunar\Models\Order;
 use Lunar\Models\Price;
@@ -31,6 +40,8 @@ use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
 use Lunar\Models\ProductVariant;
 use Lunar\Models\TaxClass;
+use Lunar\Models\TaxRate;
+use Lunar\Models\TaxRateAmount;
 use Lunar\Models\TaxZone;
 use Lunar\Shipping\Models\ShippingMethod;
 use Lunar\Shipping\Models\ShippingRate;
@@ -198,6 +209,342 @@ class StorefrontTest extends TestCase
             'purchasable_id' => $variant->id,
             'quantity' => 2,
         ]);
+    }
+
+    public function test_personalization_attributes_can_be_installed_idempotently(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+
+        $this->seed(ProductPersonalizationSeeder::class);
+        $this->seed(ProductPersonalizationSeeder::class);
+
+        $attributes = $variant->product->productType->productAttributes()
+            ->whereIn('handle', array_column(ProductPersonalization::OPTIONS, 'handle'))->get();
+        $this->assertCount(7, $attributes);
+        $this->assertTrue($attributes->every(fn ($attribute) => $attribute->type === Toggle::class));
+    }
+
+    public function test_staff_can_enable_personalization_in_the_product_editor(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->seed(ProductPersonalizationSeeder::class);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(EditProduct::class, ['record' => $variant->product_id])
+            ->assertSee('Personalización')
+            ->assertSee('Espalda - Nombre del jugador')
+            ->fillForm(['attribute_data.personalizacion_espalda_nombre' => true])
+            ->call('save')->assertHasNoErrors();
+
+        $this->assertTrue($variant->product->fresh()->attribute_data->get('personalizacion_espalda_nombre')->getValue());
+    }
+
+    public function test_personalization_costs_once_per_zone_per_item_and_is_saved_in_order(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create(['tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => 21]);
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        $this->enablePersonalization($variant, ['back_name', 'back_number', 'front_crest', 'front_sponsor', 'right_sleeve']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('quantity', 2)
+            ->set('selection', ['back_name', 'back_number', 'front_crest', 'front_sponsor', 'right_sleeve'])
+            ->set('playerName', 'GARCÍA')
+            ->set('playerNumber', '07')
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->set('personalizationNotes', 'Consultar diseño adicional')
+            ->call('addToCart')->assertHasNoErrors();
+
+        $cart = CartSession::current();
+        $line = $cart->lines->sole();
+        $path = data_get($line->meta, 'personalization.options.front_crest.file');
+        Storage::disk('local')->assertExists($path);
+        $this->assertSame(2600, $line->unitPrice->value);
+        $this->assertSame(5200, $cart->subTotal->value);
+        $this->assertSame(1092, $cart->taxTotal->value);
+        $this->assertSame(6292, $cart->total->value);
+
+        Livewire::test(CheckoutPage::class)
+            ->assertSee('GARCÍA')->assertSee('imagen pendiente de envío')
+            ->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->call('checkout')->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+        $orderLine = $order->lines->sole();
+        $this->assertSame(6292, $order->total->value);
+        $this->assertSame('07', data_get($orderLine->meta, 'personalization.options.back_number.value'));
+        $this->assertSame($path, data_get($orderLine->meta, 'personalization.options.front_crest.file'));
+        $this->assertSame('Consultar diseño adicional', data_get($orderLine->meta, 'personalization.notes'));
+    }
+
+    public function test_personalization_rejects_disabled_options_and_invalid_files(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'Test')
+            ->call('addToCart')->assertHasErrors('selection.0');
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png')->size(5121))
+            ->call('addToCart')->assertHasErrors('images.front_crest');
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->create('test.pdf', 10, 'application/pdf'))
+            ->call('addToCart')->assertHasErrors('images.front_crest');
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+    }
+
+    public function test_deselected_image_does_not_prevent_adding_a_product(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png')->size(5121))
+            ->set('selection', [])
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(2000, CartSession::current()->subTotal->value);
+        $this->assertNull(data_get(CartSession::current()->lines->sole()->meta, 'personalization'));
+    }
+
+    public function test_deselected_invalid_number_does_not_prevent_adding_a_product(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_number']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_number'])
+            ->set('playerNumber', 'abc')
+            ->set('selection', [])
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(2000, CartSession::current()->subTotal->value);
+    }
+
+    public function test_an_image_of_five_megabytes_is_accepted(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_sponsor']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_sponsor'])
+            ->set('images.front_sponsor', UploadedFile::fake()->image('sponsor.jpg')->size(5120))
+            ->call('addToCart')->assertHasNoErrors();
+
+        $path = data_get(CartSession::current()->lines->sole()->meta, 'personalization.options.front_sponsor.file');
+        Storage::disk('local')->assertExists($path);
+    }
+
+    public function test_removing_a_cart_line_deletes_its_unreferenced_image(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest']);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->call('addToCart')->assertHasNoErrors();
+        $line = CartSession::current()->lines->sole();
+        $path = data_get($line->meta, 'personalization.options.front_crest.file');
+
+        Livewire::test(CartComponent::class)->call('removeLine', $line->id)->assertHasNoErrors();
+
+        Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_removing_a_cart_line_does_not_delete_an_image_used_by_an_order(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        $this->enablePersonalization($variant, ['front_crest']);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->call('addToCart')->assertHasNoErrors();
+        $cart = CartSession::current();
+        $cart->setBillingAddress($this->address());
+        $order = $cart->createOrder();
+        $line = $cart->lines->sole();
+        $path = data_get($line->meta, 'personalization.options.front_crest.file');
+
+        Livewire::test(CartComponent::class)->call('removeLine', $line->id)->assertHasNoErrors();
+
+        Storage::disk('local')->assertExists($path);
+        $this->assertSame($path, data_get($order->lines->sole()->meta, 'personalization.options.front_crest.file'));
+    }
+
+    public function test_distinct_personalizations_share_stock_and_remain_separate_lines(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 2]);
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'ANA')->call('addToCart')->assertHasNoErrors();
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'LUIS')->call('addToCart')->assertHasNoErrors();
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->call('addToCart')->assertHasErrors('quantity');
+        $this->assertCount(2, CartSession::current()->lines);
+
+        Livewire::test(CartComponent::class)
+            ->set('lines.0.quantity', 2)->call('updateLines')->assertHasErrors('cart');
+        $this->assertSame(2, CartSession::current()->lines->sum('quantity'));
+    }
+
+    public function test_checkout_rechecks_combined_stock_for_separately_personalized_lines(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 2, 'shippable' => false]);
+        $this->enablePersonalization($variant, ['back_name']);
+        foreach (['ANA', 'LUIS'] as $name) {
+            Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+                ->set('selection', ['back_name'])->set('playerName', $name)->call('addToCart')->assertHasNoErrors();
+        }
+        $checkout = Livewire::test(CheckoutPage::class)
+            ->set('billing', $this->address())->call('saveAddress', 'billing');
+        $variant->update(['stock' => 1]);
+
+        $checkout->call('checkout')->assertHasErrors('checkout');
+
+        $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    public function test_personalization_is_rejected_if_prices_are_tax_inclusive(): void
+    {
+        $this->prepareStorefront();
+        config(['lunar.pricing.stored_inclusive_of_tax' => true]);
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['left_sleeve']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['left_sleeve'])
+            ->call('addToCart')->assertHasErrors('selection')
+            ->assertSee('La personalización no está disponible en este momento.');
+
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+    }
+
+    public function test_percentage_discount_applies_to_the_product_and_personalization(): void
+    {
+        $this->prepareStorefront();
+        Discount::factory()->create(['starts_at' => now()->subMinute(), 'data' => ['percentage' => 10]]);
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'ANA')->call('addToCart')->assertHasNoErrors();
+
+        $cart = CartSession::current();
+        $this->assertSame(2200, $cart->subTotal->value);
+        $this->assertSame(220, $cart->discountTotal->value);
+        $this->assertSame(1980, $cart->total->value);
+    }
+
+    public function test_order_staff_can_download_and_manually_delete_private_images(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        $this->enablePersonalization($variant, ['front_crest']);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->call('addToCart')->assertHasNoErrors();
+        Livewire::test(CheckoutPage::class)
+            ->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->call('checkout')->assertHasNoErrors();
+        $order = Order::query()->sole();
+        $line = $order->lines->sole();
+        $path = data_get($line->meta, 'personalization.options.front_crest.file');
+        $staff = Staff::factory()->create(['admin' => true]);
+        $this->actingAs($staff, 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(OrderItemsTable::class, ['record' => $order])
+            ->assertSee('Frontal - Escudo del equipo')
+            ->callAction(TestAction::make('downloadPersonalization')->table($line), ['image' => 'front_crest'])
+            ->assertFileDownloaded('front_crest.png');
+        Livewire::test(OrderItemsTable::class, ['record' => $order])
+            ->callAction(TestAction::make('deletePersonalization')->table($line), ['image' => 'front_crest']);
+
+        Storage::disk('local')->assertMissing($path);
+        $this->assertTrue(data_get($line->fresh()->meta, 'personalization.options.front_crest.file_deleted'));
+    }
+
+    public function test_staff_without_order_permission_cannot_manage_personalization_images(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        $this->enablePersonalization($variant, ['front_crest']);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->call('addToCart')->assertHasNoErrors();
+        Livewire::test(CheckoutPage::class)
+            ->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->call('checkout')->assertHasNoErrors();
+        $order = Order::query()->sole();
+        $line = $order->lines->sole();
+        $path = data_get($line->meta, 'personalization.options.front_crest.file');
+        $this->actingAs(Staff::factory()->create(['admin' => false]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(OrderItemsTable::class, ['record' => $order])
+            ->assertActionHidden(TestAction::make('downloadPersonalization')->table($line))
+            ->assertActionHidden(TestAction::make('deletePersonalization')->table($line));
+
+        Storage::disk('local')->assertExists($path);
+    }
+
+    public function test_staff_cannot_delete_images_from_a_draft_order(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        $this->enablePersonalization($variant, ['front_crest']);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->call('addToCart')->assertHasNoErrors();
+        $cart = CartSession::current();
+        $cart->setBillingAddress($this->address());
+        $order = $cart->createOrder();
+        $line = $order->lines->sole();
+        $path = data_get($line->meta, 'personalization.options.front_crest.file');
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(OrderItemsTable::class, ['record' => $order])
+            ->assertActionHidden(TestAction::make('deletePersonalization')->table($line));
+
+        Storage::disk('local')->assertExists($path);
     }
 
     #[TestWith([0])]
@@ -534,6 +881,15 @@ class StorefrontTest extends TestCase
         ]);
 
         return $variant;
+    }
+
+    private function enablePersonalization(ProductVariant $variant, array $keys): void
+    {
+        $data = $variant->product->attribute_data->all();
+        foreach ($keys as $key) {
+            $data[ProductPersonalization::OPTIONS[$key]['handle']] = new Toggle(true);
+        }
+        $variant->product->update(['attribute_data' => $data]);
     }
 
     private function address(): array

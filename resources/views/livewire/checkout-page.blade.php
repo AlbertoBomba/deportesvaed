@@ -38,6 +38,9 @@
                                     <span class="block mt-1 text-xs text-gray-500">
                                         {{ $line->quantity }} @ {{ $line->subTotal->formatted() }}
                                     </span>
+                                    @foreach (\App\Support\ProductPersonalization::summary(data_get($line->meta, 'personalization', [])) as $detail)
+                                        <p class="mt-1 text-xs text-gray-500">{{ $detail }}</p>
+                                    @endforeach
                                 </div>
                             </div>
                         @endforeach

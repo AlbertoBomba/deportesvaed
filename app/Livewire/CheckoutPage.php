@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Support\ProductPersonalization;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -167,6 +168,12 @@ class CheckoutPage extends Component
                 if ($accountHolder === '' || $iban === '') {
                     throw ValidationException::withMessages([
                         'checkout' => 'La transferencia bancaria no está disponible en este momento. Contacta con la tienda.',
+                    ]);
+                }
+
+                if (! ProductPersonalization::stockIsAvailable($cart)) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'No hay existencias suficientes para todas las unidades de un producto.',
                     ]);
                 }
 

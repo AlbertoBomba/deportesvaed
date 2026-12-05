@@ -1,5 +1,6 @@
 <?php
 
+use App\Pipelines\AddPersonalizationPrice;
 use Lunar\Actions\Carts\AddAddress;
 use Lunar\Actions\Carts\AddOrUpdatePurchasable;
 use Lunar\Actions\Carts\CreateOrder;
@@ -77,6 +78,7 @@ return [
         */
         'cart_lines' => [
             GetUnitPrice::class,
+            AddPersonalizationPrice::class,
         ],
     ],
 

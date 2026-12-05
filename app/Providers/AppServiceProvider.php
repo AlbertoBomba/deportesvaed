@@ -2,9 +2,11 @@
 
 namespace App\Providers;
 
+use App\Support\OrderPersonalizationExtension;
 use Filament\Panel;
 use Illuminate\Support\ServiceProvider;
 // 1. AÑADE ESTA LÍNEA:
+use Lunar\Admin\Filament\Resources\OrderResource\Pages\Components\OrderItemsTable;
 use Lunar\Admin\Support\Facades\LunarPanel;
 use Lunar\Shipping\ShippingPlugin;
 
@@ -16,7 +18,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // 2. AÑADE ESTA LÍNEA:
-        LunarPanel::panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make()))->register();
+        LunarPanel::extensions([OrderItemsTable::class => OrderPersonalizationExtension::class])
+            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make()))->register();
     }
 
     /**
