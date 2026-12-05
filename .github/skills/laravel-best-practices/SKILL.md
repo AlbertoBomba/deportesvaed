@@ -10,6 +10,10 @@ metadata:
 
 Best practices for Laravel, organized as an index of rule files. Each rule file teaches what to do and why. For exact API syntax, verify with `search-docs`.
 
+## Server PHP
+
+On this project's server, use `php8.4` instead of `php` when running PHP commands, for example `php8.4 artisan view:clear --no-interaction`. This does not change the PHP executable used locally.
+
 ## Consistency first
 
 Before applying any rule, check what the application already does. Laravel offers several valid approaches. The best choice is the one the codebase already uses, even if another pattern would be better in theory. Inconsistency is worse than a suboptimal pattern.

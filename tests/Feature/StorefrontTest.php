@@ -242,6 +242,31 @@ class StorefrontTest extends TestCase
         $this->assertTrue($variant->product->fresh()->attribute_data->get('personalizacion_espalda_nombre')->getValue());
     }
 
+    public function test_personalization_options_render_valid_values_and_can_be_added_to_the_cart(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest', 'front_sponsor', 'back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertSee('value="front_crest" wire:model.live="selection"', false)
+            ->assertSee('value="front_sponsor" wire:model.live="selection"', false)
+            ->assertSee('value="back_name" wire:model.live="selection"', false)
+            ->set('selection', ['front_crest', 'front_sponsor'])
+            ->assertSee('Personalización: 2,00 € por prenda, sin impuestos.')
+            ->assertSee('wire:model="images.front_crest"', false)
+            ->assertSee('wire:model="images.front_sponsor"', false)
+            ->set('selection', ['front_crest', 'front_sponsor', 'back_name'])
+            ->assertSee('Personalización: 4,00 € por prenda, sin impuestos.')
+            ->assertSee('wire:model="playerName"', false)
+            ->set('playerName', 'ANA')
+            ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
+
+        $cart = CartSession::current();
+        $this->assertSame(2400, $cart->subTotal->value);
+        $this->assertSame('ANA', data_get($cart->lines->sole()->meta, 'personalization.options.back_name.value'));
+    }
+
     public function test_personalization_costs_once_per_zone_per_item_and_is_saved_in_order(): void
     {
         $this->prepareStorefront();
@@ -292,7 +317,8 @@ class StorefrontTest extends TestCase
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->set('selection', ['back_name'])->set('playerName', 'Test')
-            ->call('addToCart')->assertHasErrors('selection.0');
+            ->call('addToCart')->assertHasErrors('selection.0')
+            ->assertSee('Esta opción de personalización ya no está disponible. Actualiza la página.');
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->set('selection', ['front_crest'])
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png')->size(5121))

@@ -3,7 +3,7 @@
         <fieldset class="mb-6 space-y-4">
             <legend class="text-sm font-bold">Personaliza tu prenda</legend>
             <p class="text-xs text-muted">Opcional. 2 € por zona y prenda, sin impuestos, aunque elijas varias opciones en la misma zona.</p>
-            @foreach (collect($this->personalizationOptions)->groupBy('zone') as $zone => $options)
+            @foreach (collect($this->personalizationOptions)->groupBy('zone', preserveKeys: true) as $zone => $options)
                 <div class="space-y-3 rounded-xl border border-ink/15 p-4">
                     <p class="text-sm font-bold">{{ $zone }}</p>
                     @foreach ($options as $key => $option)
@@ -23,7 +23,7 @@
                                     @error('playerNumber')<p class="mt-1 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
                                 @elseif ($option['kind'] === 'image')
                                     <label for="personalization-image-{{ $key }}-{{ $purchasable->id }}" class="mt-2 block text-xs">Imagen opcional (PNG o JPG, máximo 5 MB)</label>
-                                    <input id="personalization-image-{{ $key }}-{{ $purchasable->id }}" class="mt-1 block w-full text-xs" type="file" accept="image/png,image/jpeg" wire:model="images.{{ $key }}" />
+                                    <input id="personalization-image-{{ $key }}-{{ $purchasable->id }}" class="mt-2 block w-full text-xs file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-accent file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-ink" type="file" accept="image/png,image/jpeg" wire:model="images.{{ $key }}" />
                                     <p class="mt-1 text-xs text-muted">Si supera 5 MB, envíanosla por otro medio tras contactar con la tienda.</p>
                                     @error('images.'.$key)<p class="mt-1 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
                                 @else

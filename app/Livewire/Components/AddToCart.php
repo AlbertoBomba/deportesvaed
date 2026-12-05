@@ -81,6 +81,7 @@ class AddToCart extends Component
     public function messages(): array
     {
         return [
+            'selection.*.in' => 'Esta opción de personalización ya no está disponible. Actualiza la página.',
             'images.*.image' => 'La imagen debe ser un archivo PNG o JPG.',
             'images.*.mimes' => 'La imagen debe ser un archivo PNG o JPG.',
             'images.*.max' => 'La imagen no puede superar 5 MB. Contacta con la tienda para enviarla por otro medio.',
