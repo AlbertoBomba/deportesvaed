@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DesignQuoteController;
 use App\Livewire\CheckoutPage;
 use App\Livewire\CheckoutSuccessPage;
 use App\Livewire\CollectionPage;
@@ -14,3 +15,10 @@ Route::get('/products/{slug}', ProductPage::class)->name('product.view');
 Route::get('/search', SearchPage::class)->name('search.view');
 Route::get('/checkout', CheckoutPage::class)->name('checkout.view');
 Route::get('/checkout/success', CheckoutSuccessPage::class)->name('checkout-success.view');
+
+Route::prefix('presupuestos')->name('design-quotes.')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('/{quotation:token}', [DesignQuoteController::class, 'show'])->name('show');
+    Route::post('/{quotation:token}/aceptar', [DesignQuoteController::class, 'accept'])->name('accept');
+    Route::post('/{quotation:token}/rechazar', [DesignQuoteController::class, 'reject'])->name('reject');
+    Route::get('/{quotation:token}/imagenes/{index}', [DesignQuoteController::class, 'image'])->whereNumber('index')->name('image');
+});

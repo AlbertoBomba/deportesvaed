@@ -81,12 +81,15 @@ solo las opciones disponibles en la sección **Personalización**.
 
 El cliente puede seleccionar nombre, número y sponsor en la espalda; escudo y
 sponsor en el frontal; y cada manga. Las imágenes de escudo y sponsors son
-opcionales, en PNG o JPG de hasta 5 MB; para diseños de mangas o archivos mayores
+opcionales, en PNG o JPG de menos de 12 MB; para diseños de mangas o archivos mayores
 debe contactar con la tienda. Las observaciones quedan asociadas a la línea del
 pedido. Todas las unidades de una línea llevan la misma personalización.
-Para prendas con tallas, nombres o dorsales distintos, el cliente puede crear
-una lista y añadirlas juntas. Las opciones, imágenes y observaciones de la
-lista son comunes; cada prenda conserva su propia talla, nombre y dorsal.
+En productos personalizables el cliente debe añadir al menos una prenda a la
+lista. Si el producto tiene una opción de variante llamada **Color**, primero
+puede elegir un color y la lista mostrará solo sus variantes. Las miniaturas
+usan las imágenes asociadas a las variantes en Lunar. Al cambiar de color se
+vacía la lista, pero se conservan las opciones, imágenes y observaciones comunes.
+Cada prenda conserva su propia talla, nombre y dorsal.
 Antes de añadirlas se muestra un importe estimado sin IVA ni descuentos; el
 cliente puede ir al catálogo para seguir comprando o tramitar la compra.
 
@@ -101,7 +104,55 @@ pedidos puede descargarlas desde la línea del pedido y eliminarlas manualmente
 una vez confirmado el pedido.
 Los archivos de carritos abandonados no tienen purga automática. Asegúrate de
 que el almacenamiento es persistente y de que los límites de subida de PHP y del
-servidor web permiten imágenes de 5 MB y el tamaño adicional de la petición.
+servidor web permiten imágenes de menos de 12 MB y el tamaño adicional de la petición.
+
+### Presupuestos de diseños propios
+
+En productos personalizables, **Subir mi diseño** sustituye el formulario de
+personalización y la compra por una solicitud de presupuesto. El cliente indica
+nombre, correo, teléfono, descripción, tallas y unidades del color seleccionado.
+Puede adjuntar de 1 a 8 imágenes PNG/JPG de menos de 12 MB cada una y solicitar hasta
+100 prendas. La solicitud guarda el producto y sus variantes, sin crear un
+carrito ni un pedido.
+
+En Lunar, **Ventas > Presupuestos** permite revisar solicitudes, descargar
+imágenes privadas, marcar en revisión, cerrar y enviar o reenviar presupuestos.
+El acceso requiere el permiso existente `sales:manage-orders`.
+Al enviar, introduce el importe final con IVA y envío incluidos, el porcentaje
+de IVA aplicable al presupuesto completo y las condiciones del diseño/entrega.
+No se suma el IVA al importe introducido. El envío se incluye en el precio
+presupuestado, sin un recargo de transporte independiente.
+
+El cliente recibe un enlace privado para consultar el estado, aceptar o
+rechazar. Quien tenga ese enlace puede gestionar el presupuesto: no lo publiques
+ni lo compartas. Al aceptar, el cliente proporciona una dirección común de envío
+y facturación y se crea un pedido Lunar por el importe exacto acordado, pendiente
+de transferencia. Las líneas reparten el importe y el IVA entre las prendas,
+conservando los céntimos. No se aplican precios de catálogo ni descuentos al
+presupuesto. Se comprueban las existencias al aceptar; solicitar presupuesto no
+reserva stock. El carrito habitual del cliente no se modifica.
+Las revisiones anteriores no pueden aceptarse y repetir la aceptación no crea
+otro pedido. Para comprobar el pago y gestionar el envío, abre el pedido desde
+el presupuesto y actualiza su estado en Lunar; el cliente lo verá en su enlace.
+
+Después de subir el código y compilar los recursos, ejecuta en el servidor:
+
+```sh
+php8.4 artisan migrate --force --no-interaction
+php8.4 artisan optimize:clear --no-interaction
+```
+
+Configura `APP_URL` con el dominio público correcto, un transportador de correo
+real y los datos de transferencia bancaria. Los correos se envían de forma
+síncrona, sin requerir un worker. Si falla el transporte, la solicitud/presupuesto
+permanece guardado y se muestra un aviso para reenviarlo.
+Configura PHP con `upload_max_filesize=12M` y `post_max_size=128M`, y el servidor
+web para aceptar esas peticiones: hasta 8 imágenes suman casi 96 MB más su
+sobrecarga. Una imagen de exactamente 12 MB no se admite. El límite temporal
+predeterminado de Livewire 3 es de 12 MB; si lo has personalizado, no lo dejes
+por debajo de ese tamaño. Los diseños se guardan en `storage/app/private/design-quotes`;
+no tienen borrado automático. Define un plazo de conservación y un procedimiento
+de eliminación acorde con tu política de privacidad antes de publicarlo.
 
 ### Validacion
 

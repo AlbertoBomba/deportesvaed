@@ -2,10 +2,12 @@
 
 namespace App\Livewire;
 
+use App\Support\ProductPersonalization;
 use App\Support\StorefrontCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
@@ -62,6 +64,16 @@ class ProductPage extends Component
                     'values' => $values,
                 ];
             })->values();
+    }
+
+    #[On('personalization-color-changed')]
+    public function showPersonalizationVariant(int $variantId): void
+    {
+        $variant = $this->product->variants->firstWhere('id', $variantId);
+
+        if ($variant && ProductPersonalization::available($this->product)) {
+            $this->selectedOptionValues = $variant->values->pluck('id', 'product_option_id')->all();
+        }
     }
 
     /**

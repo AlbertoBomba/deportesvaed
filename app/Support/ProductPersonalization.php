@@ -3,7 +3,9 @@
 namespace App\Support;
 
 use App\Pipelines\AddPersonalizationPrice;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Lunar\Models\Cart;
 use Lunar\Models\CartLine;
@@ -25,6 +27,23 @@ class ProductPersonalization
     ];
 
     public const ZONE_PRICE_EUR = 2;
+
+    public const IMAGE_LIMIT_MB = 12;
+
+    public const IMAGE_LIMIT_BYTES = self::IMAGE_LIMIT_MB * 1024 * 1024;
+
+    public static function imageRules(): array
+    {
+        return [
+            'image',
+            'mimes:jpg,jpeg,png',
+            static function (string $attribute, mixed $value, Closure $fail): void {
+                if ($value instanceof UploadedFile && $value->getSize() >= self::IMAGE_LIMIT_BYTES) {
+                    $fail('La imagen debe pesar menos de '.self::IMAGE_LIMIT_MB.' MB.');
+                }
+            },
+        ];
+    }
 
     public static function pricingIsConfigured(): bool
     {

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\DesignQuoteResource;
 use App\Support\OrderPersonalizationExtension;
 use Filament\Panel;
 use Illuminate\Support\ServiceProvider;
@@ -19,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // 2. AÑADE ESTA LÍNEA:
         LunarPanel::extensions([OrderItemsTable::class => OrderPersonalizationExtension::class])
-            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make()))->register();
+            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make())->resources([DesignQuoteResource::class]))->register();
     }
 
     /**

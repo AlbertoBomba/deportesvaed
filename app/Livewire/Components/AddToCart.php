@@ -2,10 +2,13 @@
 
 namespace App\Livewire\Components;
 
+use App\Models\DesignQuote;
+use App\Support\DesignQuotes;
 use App\Support\ProductPersonalization;
 use App\Support\StorefrontCatalog;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -17,8 +20,10 @@ use Lunar\DataTypes\Price;
 use Lunar\Exceptions\Carts\CartException;
 use Lunar\Facades\CartSession;
 use Lunar\Models\Contracts\Currency;
+use Lunar\Models\ProductOption;
 use Lunar\Models\ProductVariant;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
 class AddToCart extends Component
@@ -50,6 +55,34 @@ class AddToCart extends Component
 
     public array $garments = [];
 
+    #[Locked]
+    public ?int $selectedColor = null;
+
+    public bool $designMode = false;
+
+    public array $designImages = [];
+
+    public array $quoteGarments = [];
+
+    public string $quoteName = '';
+
+    public string $quoteEmail = '';
+
+    public string $quotePhone = '';
+
+    public string $quoteDescription = '';
+
+    #[Locked]
+    public ?int $submittedQuoteId = null;
+
+    public function mount(): void
+    {
+        $this->selectedColor = $this->colorOption
+            ? $this->purchasable->values->firstWhere('product_option_id', $this->colorOption->id)?->id
+                ?? $this->colorValues->first()['value']->id
+            : null;
+    }
+
     public function updatedImages(mixed $value, ?string $key): void
     {
         if ($key !== null) {
@@ -57,19 +90,145 @@ class AddToCart extends Component
         }
     }
 
+    public function getAllVariantsProperty(): Collection
+    {
+        return $this->purchasable->product->variants()->with(['values.option', 'images', 'prices.currency'])->get();
+    }
+
     public function getAvailableVariantsProperty(): Collection
     {
-        return $this->purchasable->product->variants()->with(['values', 'prices.currency'])->get();
+        if ($this->personalizationOptions && $this->colorOption) {
+            return $this->allVariants->filter(fn (ProductVariant $variant): bool => $variant->values->contains('id', $this->selectedColor));
+        }
+
+        return $this->allVariants;
+    }
+
+    public function getColorOptionProperty(): ?ProductOption
+    {
+        return $this->allVariants
+            ->flatMap(fn (ProductVariant $variant) => $variant->values)
+            ->map(fn ($value) => $value->option)
+            ->first(fn ($option): bool => collect($option->name)
+                ->contains(fn ($name): bool => Str::lower(trim((string) $name)) === 'color'));
+    }
+
+    public function getColorValuesProperty(): \Illuminate\Support\Collection
+    {
+        if (! $this->colorOption) {
+            return collect();
+        }
+
+        return $this->allVariants
+            ->flatMap(fn (ProductVariant $variant) => $variant->values
+                ->where('product_option_id', $this->colorOption->id)
+                ->map(fn ($value) => ['value' => $value, 'variant' => $variant]))
+            ->groupBy(fn ($item) => $item['value']->id)
+            ->map(fn ($items) => $items->first(fn ($item) => $item['variant']->images->isNotEmpty()) ?? $items->first())
+            ->values();
+    }
+
+    public function selectColor(int $valueId): void
+    {
+        $color = $this->colorValues->first(fn ($item): bool => $item['value']->id === $valueId);
+        abort_unless($color, 404);
+
+        if ($this->selectedColor !== $valueId) {
+            $this->selectedColor = $valueId;
+            $this->garments = [];
+            $this->quoteGarments = [];
+            $this->multipleGarments = false;
+            $this->resetValidation(['garments', 'garments.*']);
+            $this->dispatch('personalization-color-changed', variantId: $color['variant']->id);
+        }
     }
 
     public function startGarmentList(): void
     {
         $this->multipleGarments = true;
         $this->garments = [[
-            'variant' => $this->purchasable->id,
+            'variant' => $this->availableVariants->first()?->id,
             'name' => $this->playerName,
             'number' => $this->playerNumber,
         ]];
+    }
+
+    public function addQuoteGarment(): void
+    {
+        abort_unless($this->personalizationOptions, 404);
+        if (count($this->quoteGarments) >= 100) {
+            $this->addError('quoteGarments', 'Puedes añadir hasta 100 filas.');
+
+            return;
+        }
+        $this->quoteGarments[] = ['variant' => $this->availableVariants->first()?->id, 'quantity' => 1];
+    }
+
+    public function removeQuoteGarment(int $index): void
+    {
+        unset($this->quoteGarments[$index]);
+        $this->quoteGarments = array_values($this->quoteGarments);
+        $this->resetValidation(['quoteGarments', 'quoteGarments.*']);
+    }
+
+    public function requestQuote(DesignQuotes $quotes): void
+    {
+        abort_unless($this->designMode && $this->purchasable && StorefrontCatalog::products()
+            ->whereKey($this->purchasable->product_id)->exists(), 404);
+        $this->purchasable->unsetRelation('product');
+        unset($this->personalizationOptions);
+        abort_unless($this->personalizationOptions, 404);
+        if ($this->submittedQuoteId) {
+            $this->redirect(DesignQuote::findOrFail($this->submittedQuoteId)->customerUrl());
+
+            return;
+        }
+        $data = $this->validate([
+            'quoteName' => ['required', 'string', 'max:255'],
+            'quoteEmail' => ['required', 'email', 'max:255'],
+            'quotePhone' => ['required', 'string', 'max:50'],
+            'quoteDescription' => ['required', 'string', 'max:5000'],
+            'designImages' => ['required', 'array', 'min:1', 'max:8'],
+            'designImages.*' => ['required', ...ProductPersonalization::imageRules()],
+            'quoteGarments' => ['required', 'array', 'min:1', 'max:100'],
+            'quoteGarments.*.variant' => ['required', 'integer', Rule::in($this->availableVariants->modelKeys())],
+            'quoteGarments.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
+        ], [
+            'quoteName.*' => 'Introduce tu nombre (máximo 255 caracteres).',
+            'quoteEmail.*' => 'Introduce un correo electrónico válido.',
+            'quotePhone.*' => 'Introduce tu teléfono (máximo 50 caracteres).',
+            'quoteDescription.*' => 'Describe tu diseño (máximo 5000 caracteres).',
+            'designImages.required' => 'Sube al menos una imagen de tu diseño.',
+            'designImages.max' => 'Puedes subir hasta 8 imágenes.',
+            'designImages.*.image' => 'Cada imagen debe ser PNG o JPG.',
+            'designImages.*.mimes' => 'Cada imagen debe ser PNG o JPG.',
+            'quoteGarments.required' => 'Añade al menos una talla y sus unidades.',
+            'quoteGarments.*.variant.*' => 'Selecciona una talla disponible del color elegido.',
+            'quoteGarments.*.quantity.*' => 'Introduce entre 1 y 100 unidades por talla.',
+        ]);
+        if (collect($data['quoteGarments'])->sum('quantity') > 100) {
+            $this->addError('quoteGarments', 'Puedes solicitar hasta 100 prendas por presupuesto.');
+
+            return;
+        }
+        $emailKey = 'design-quote-email:'.hash('sha256', Str::lower($data['quoteEmail']));
+        $ipKey = 'design-quote-ip:'.hash('sha256', (string) request()->ip());
+        if (RateLimiter::tooManyAttempts($emailKey, 5) || RateLimiter::tooManyAttempts($ipKey, 10)) {
+            $this->addError('quoteEmail', 'Has enviado varias solicitudes. Espera una hora antes de enviar otra.');
+
+            return;
+        }
+        RateLimiter::hit($emailKey, 3600);
+        RateLimiter::hit($ipKey, 3600);
+        $quote = $quotes->request($this->purchasable->product, $data);
+        $this->submittedQuoteId = $quote->id;
+        try {
+            $quotes->sendUpdate($quote);
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+            session()->flash('quote-mail-error', 'La solicitud está guardada, pero no hemos podido enviarte el correo. Conserva este enlace privado y contacta con la tienda.');
+        }
+        $this->redirect($quote->customerUrl());
     }
 
     public function addGarment(): void
@@ -80,14 +239,17 @@ class AddToCart extends Component
             return;
         }
 
-        $this->garments[] = ['variant' => $this->purchasable->id, 'name' => '', 'number' => ''];
+        $this->garments[] = ['variant' => $this->availableVariants->first()?->id, 'name' => '', 'number' => ''];
     }
 
     public function removeGarment(int $index): void
     {
-        if (count($this->garments) > 1) {
+        if (count($this->garments) > 0) {
             unset($this->garments[$index]);
             $this->garments = array_values($this->garments);
+            if (! $this->garments) {
+                $this->multipleGarments = false;
+            }
             $this->resetValidation(['garments', 'garments.*']);
         }
     }
@@ -111,7 +273,7 @@ class AddToCart extends Component
     {
         $quantity = filter_var($this->quantity, FILTER_VALIDATE_INT);
 
-        if ($this->multipleGarments || $quantity === false || $quantity < 1 || $quantity > 10000) {
+        if ($this->personalizationOptions || $this->multipleGarments || $quantity === false || $quantity < 1 || $quantity > 10000) {
             return null;
         }
 
@@ -127,7 +289,7 @@ class AddToCart extends Component
             return null;
         }
 
-        if ($this->multipleGarments) {
+        if ($this->personalizationOptions || $this->multipleGarments) {
             if (count($this->garments) < 1 || count($this->garments) > 100) {
                 return null;
             }
@@ -255,7 +417,7 @@ class AddToCart extends Component
 
         foreach (['back_sponsor', 'front_crest', 'front_sponsor'] as $key) {
             $rules["images.{$key}"] = in_array($key, $this->selection, true)
-                ? ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120']
+                ? ['nullable', ...ProductPersonalization::imageRules()]
                 : ['exclude'];
         }
 
@@ -279,17 +441,30 @@ class AddToCart extends Component
             'garments.*.number.max' => 'El dorsal no puede superar 10 cifras.',
             'images.*.image' => 'La imagen debe ser un archivo PNG o JPG.',
             'images.*.mimes' => 'La imagen debe ser un archivo PNG o JPG.',
-            'images.*.max' => 'La imagen no puede superar 5 MB. Contacta con la tienda para enviarla por otro medio.',
         ];
     }
 
     public function addToCart(bool $checkout = false): void
     {
+        if ($this->designMode) {
+            $this->addError('designMode', 'Solicita un presupuesto de tu diseño antes de comprar.');
+
+            return;
+        }
         abort_unless($this->purchasable && StorefrontCatalog::products()
             ->whereKey($this->purchasable->product_id)->exists(), 404);
 
         $this->purchasable->unsetRelation('product');
         unset($this->personalizationOptions);
+        if ($this->personalizationOptions && ! $this->garments) {
+            $this->addError('garments', 'Añade al menos una prenda.');
+            $this->dispatch('garment-required');
+
+            return;
+        }
+        if ($this->personalizationOptions) {
+            $this->multipleGarments = true;
+        }
         $validated = $this->validate();
 
         if ($this->selection && ! ProductPersonalization::pricingIsConfigured()) {

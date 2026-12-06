@@ -34,6 +34,7 @@
             @if ($this->variant)<p class="mt-6 text-2xl font-bold"><span class="block text-xs font-normal text-muted">Precio base</span><x-product-price :variant="$this->variant" /></p>@endif
             <p class="mt-3 text-xs leading-5 text-muted">Envío e impuestos desglosados al finalizar la compra.</p>
             <div class="my-7 border-t border-ink/15"></div>
+            @unless (\App\Support\ProductPersonalization::available($this->product))
             <div class="space-y-6">
                 @foreach ($this->productOptions as $option)
                     <fieldset>
@@ -51,9 +52,14 @@
                     </fieldset>
                 @endforeach
             </div>
+            @endunless
             <div class="mt-8">
                 @if ($this->variant)
-                    <livewire:components.add-to-cart :purchasable="$this->variant" :wire:key="$this->variant->id" />
+                    @if (\App\Support\ProductPersonalization::available($this->product))
+                        <livewire:components.add-to-cart :purchasable="$this->product->variants->first()" :wire:key="'personalizable-'.$this->product->id" />
+                    @else
+                        <livewire:components.add-to-cart :purchasable="$this->variant" :wire:key="$this->variant->id" />
+                    @endif
                 @else
                     <p class="rounded-xl bg-orange-50 p-4 text-sm text-orange-900" role="status">Esta combinación no está disponible.</p>
                 @endif

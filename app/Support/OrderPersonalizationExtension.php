@@ -22,6 +22,12 @@ class OrderPersonalizationExtension extends BaseExtension
             ->getStateUsing(fn (OrderLine $record): array => ProductPersonalization::summary(data_get($record->meta, 'personalization', [])))
             ->listWithLineBreaks()
             ->wrap();
+        $columns[] = TextColumn::make('design_quote')
+            ->label('Diseño presupuestado')
+            ->getStateUsing(fn (OrderLine $record): ?string => data_get($record->meta, 'design_quote_id')
+                ? 'Presupuesto #'.data_get($record->meta, 'design_quote_id') : null)
+            ->url(fn (OrderLine $record): ?string => data_get($record->meta, 'design_quote_id')
+                ? DesignQuoteResource::getUrl('index') : null);
 
         return $columns;
     }
