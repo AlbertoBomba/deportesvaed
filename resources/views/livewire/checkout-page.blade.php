@@ -36,8 +36,12 @@
                                     </p>
 
                                     <span class="block mt-1 text-xs text-gray-500">
-                                        {{ $line->quantity }} @ {{ $line->subTotal->formatted() }}
+                                        {{ $line->quantity }} × {{ $line->unitPrice->formatted() }} = {{ $line->subTotal->formatted() }}
                                     </span>
+                                    @if ($personalizationOptions = data_get($line->meta, 'personalization.options', []))
+                                        @php($personalizationCharge = new \Lunar\DataTypes\Price(\App\Support\ProductPersonalization::price($personalizationOptions, $cart->currency->factor), $cart->currency))
+                                        <p class="mt-1 text-xs text-gray-500">Recargo de personalización: {{ $personalizationCharge->formatted() }} por prenda (sin impuestos y antes de descuentos).</p>
+                                    @endif
                                     @foreach (\App\Support\ProductPersonalization::summary(data_get($line->meta, 'personalization', [])) as $detail)
                                         <p class="mt-1 text-xs text-gray-500">{{ $detail }}</p>
                                     @endforeach

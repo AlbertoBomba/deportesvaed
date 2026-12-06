@@ -84,6 +84,11 @@ sponsor en el frontal; y cada manga. Las imágenes de escudo y sponsors son
 opcionales, en PNG o JPG de hasta 5 MB; para diseños de mangas o archivos mayores
 debe contactar con la tienda. Las observaciones quedan asociadas a la línea del
 pedido. Todas las unidades de una línea llevan la misma personalización.
+Para prendas con tallas, nombres o dorsales distintos, el cliente puede crear
+una lista y añadirlas juntas. Las opciones, imágenes y observaciones de la
+lista son comunes; cada prenda conserva su propia talla, nombre y dorsal.
+Antes de añadirlas se muestra un importe estimado sin IVA ni descuentos; el
+cliente puede ir al catálogo para seguir comprando o tramitar la compra.
 
 Cada zona seleccionada cuesta 2 € por prenda antes de impuestos, con independencia
 del número de opciones de esa zona. Los descuentos del producto se aplican también

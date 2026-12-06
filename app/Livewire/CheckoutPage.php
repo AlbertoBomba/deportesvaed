@@ -18,6 +18,7 @@ use Lunar\Facades\Payments;
 use Lunar\Facades\ShippingManifest;
 use Lunar\Models\Cart;
 use Lunar\Models\Country;
+use RuntimeException;
 
 class CheckoutPage extends Component
 {
@@ -47,6 +48,10 @@ class CheckoutPage extends Component
             $this->redirectRoute('home');
 
             return;
+        }
+
+        if ($this->hasUnpricedPersonalization($this->cart)) {
+            $this->addError('checkout', 'La personalización no está disponible en este momento. Contacta con la tienda.');
         }
 
         $this->shipping = $this->cart->shippingAddress?->only($this->addressFields()) ?? [];
@@ -139,6 +144,13 @@ class CheckoutPage extends Component
         $cart = $this->cart;
         abort_unless($cart && $cart->lines->isNotEmpty(), 404);
 
+        if ($this->hasUnpricedPersonalization($cart)) {
+            report(new RuntimeException('El cálculo del precio de personalización no está configurado en Lunar.'));
+            $this->addError('checkout', 'La personalización no está disponible en este momento. Contacta con la tienda.');
+
+            return;
+        }
+
         try {
             $orderId = DB::transaction(function () use ($cart): int {
                 $cart = Cart::query()->lockForUpdate()->findOrFail($cart->id);
@@ -208,6 +220,12 @@ class CheckoutPage extends Component
         session()->put('storefront.order_id', $orderId);
         CartSession::forget(delete: false);
         $this->redirectRoute('checkout-success.view');
+    }
+
+    private function hasUnpricedPersonalization(Cart $cart): bool
+    {
+        return ! ProductPersonalization::pricingIsConfigured()
+            && $cart->lines->contains(fn ($line): bool => (bool) data_get($line->meta, 'personalization.options', []));
     }
 
     public function getCountriesProperty(): Collection

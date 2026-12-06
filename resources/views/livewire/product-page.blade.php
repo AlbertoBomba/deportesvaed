@@ -31,7 +31,7 @@
             <p class="eyebrow text-accent">Tu próxima equipación</p>
             <h1 class="mt-4 text-3xl leading-tight font-extrabold tracking-[-0.04em] sm:text-5xl">{{ $this->product->translateAttribute('name') }}</h1>
             <p class="mt-3 text-xs text-muted">Referencia: {{ $this->variant?->sku ?? '—' }}</p>
-            @if ($this->variant)<p class="mt-6 text-2xl font-bold"><x-product-price :variant="$this->variant" /></p>@endif
+            @if ($this->variant)<p class="mt-6 text-2xl font-bold"><span class="block text-xs font-normal text-muted">Precio base</span><x-product-price :variant="$this->variant" /></p>@endif
             <p class="mt-3 text-xs leading-5 text-muted">Envío e impuestos desglosados al finalizar la compra.</p>
             <div class="my-7 border-t border-ink/15"></div>
             <div class="space-y-6">

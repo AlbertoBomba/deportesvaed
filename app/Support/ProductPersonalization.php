@@ -2,12 +2,14 @@
 
 namespace App\Support;
 
+use App\Pipelines\AddPersonalizationPrice;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Lunar\Models\Cart;
 use Lunar\Models\CartLine;
 use Lunar\Models\OrderLine;
 use Lunar\Models\Product;
+use Lunar\Pipelines\CartLine\GetUnitPrice;
 use RuntimeException;
 
 class ProductPersonalization
@@ -23,6 +25,15 @@ class ProductPersonalization
     ];
 
     public const ZONE_PRICE_EUR = 2;
+
+    public static function pricingIsConfigured(): bool
+    {
+        $pipelines = config('lunar.cart.pipelines.cart_lines', []);
+        $basePriceIndex = array_search(GetUnitPrice::class, $pipelines, true);
+        $personalizationIndex = array_search(AddPersonalizationPrice::class, $pipelines, true);
+
+        return $basePriceIndex !== false && $personalizationIndex !== false && $personalizationIndex > $basePriceIndex;
+    }
 
     public static function available(Product $product): array
     {

@@ -6,6 +6,7 @@ use App\Livewire\CheckoutPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
 use App\Livewire\ProductPage;
+use App\Pipelines\AddPersonalizationPrice;
 use App\Support\ProductPersonalization;
 use Database\Seeders\ProductPersonalizationSeeder;
 use Filament\Actions\Testing\TestAction;
@@ -43,6 +44,7 @@ use Lunar\Models\TaxClass;
 use Lunar\Models\TaxRate;
 use Lunar\Models\TaxRateAmount;
 use Lunar\Models\TaxZone;
+use Lunar\Pipelines\CartLine\GetUnitPrice;
 use Lunar\Shipping\Models\ShippingMethod;
 use Lunar\Shipping\Models\ShippingRate;
 use Lunar\Shipping\Models\ShippingZone;
@@ -211,6 +213,73 @@ class StorefrontTest extends TestCase
         ]);
     }
 
+    #[TestWith([false, 'search.view'])]
+    #[TestWith([true, 'checkout.view'])]
+    public function test_purchase_buttons_add_the_product_before_navigating(bool $checkout, string $destination): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'ANA')
+            ->call('addToCart', $checkout)
+            ->assertHasNoErrors()->assertRedirect(route($destination));
+
+        $line = CartSession::current()->lines->sole();
+        $this->assertSame('ANA', data_get($line->meta, 'personalization.options.back_name.value'));
+        $this->assertSame(2200, $line->subTotal->value);
+    }
+
+    public function test_purchase_buttons_do_not_navigate_when_validation_fails(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])
+            ->call('addToCart', true)->assertHasErrors('playerName')->assertNoRedirect();
+
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+    }
+
+    public function test_selection_summary_updates_for_quantity_and_personalization(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest', 'front_sponsor']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertSee(['1 unidad', '€20.00', '€0.00'])
+            ->set('quantity', 2)
+            ->set('selection', ['front_crest', 'front_sponsor'])
+            ->assertSee(['2 unidades', 'Precio web sin IVA', '€40.00', 'Personalización sin IVA', '€4.00', 'Total prendas sin IVA', '€44.00'])
+            ->set('quantity', 0)
+            ->assertSee('No se puede calcular el importe. Revisa las tallas y cantidades o contacta con la tienda.');
+    }
+
+    public function test_selection_summary_uses_the_price_for_the_selected_quantity(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest']);
+        Price::factory()->create([
+            'priceable_type' => $variant->getMorphClass(),
+            'priceable_id' => $variant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'price' => 1500,
+            'min_quantity' => 2,
+        ]);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('quantity', 2)->set('selection', ['front_crest'])
+            ->assertSee(['€30.00', '€4.00', '€34.00'])
+            ->call('addToCart', true)->assertHasNoErrors();
+
+        $this->assertSame(3400, CartSession::current()->subTotal->value);
+    }
+
     public function test_personalization_attributes_can_be_installed_idempotently(): void
     {
         $this->prepareStorefront();
@@ -254,10 +323,12 @@ class StorefrontTest extends TestCase
             ->assertSee('value="back_name" wire:model.live="selection"', false)
             ->set('selection', ['front_crest', 'front_sponsor'])
             ->assertSee('Personalización: 2,00 € por prenda, sin impuestos.')
+            ->assertSee('Precio por prenda con personalización: €22.00')
             ->assertSee('wire:model="images.front_crest"', false)
             ->assertSee('wire:model="images.front_sponsor"', false)
             ->set('selection', ['front_crest', 'front_sponsor', 'back_name'])
             ->assertSee('Personalización: 4,00 € por prenda, sin impuestos.')
+            ->assertSee('Precio por prenda con personalización: €24.00')
             ->assertSee('wire:model="playerName"', false)
             ->set('playerName', 'ANA')
             ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
@@ -297,6 +368,8 @@ class StorefrontTest extends TestCase
 
         Livewire::test(CheckoutPage::class)
             ->assertSee('GARCÍA')->assertSee('imagen pendiente de envío')
+            ->assertSee('Recargo de personalización: €6.00 por prenda')
+            ->assertSee('2 × €26.00 = €52.00')
             ->set('billing', $this->address())->call('saveAddress', 'billing')
             ->call('checkout')->assertHasNoErrors();
 
@@ -306,6 +379,148 @@ class StorefrontTest extends TestCase
         $this->assertSame('07', data_get($orderLine->meta, 'personalization.options.back_number.value'));
         $this->assertSame($path, data_get($orderLine->meta, 'personalization.options.front_crest.file'));
         $this->assertSame('Consultar diseño adicional', data_get($orderLine->meta, 'personalization.notes'));
+    }
+
+    public function test_personalized_orders_are_blocked_when_the_pricing_pipeline_is_missing(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name']);
+
+        config(['lunar.cart.pipelines.cart_lines' => [GetUnitPrice::class]]);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'ANA')
+            ->call('addToCart')->assertHasErrors('selection')
+            ->assertSee('La personalización no está disponible en este momento. Contacta con la tienda.');
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+
+        config(['lunar.cart.pipelines.cart_lines' => [
+            AddPersonalizationPrice::class,
+            GetUnitPrice::class,
+        ]]);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'ANA')
+            ->call('addToCart')->assertHasErrors('selection');
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+
+        config(['lunar.cart.pipelines.cart_lines' => [
+            GetUnitPrice::class,
+            AddPersonalizationPrice::class,
+        ]]);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('playerName', 'ANA')
+            ->call('addToCart')->assertHasNoErrors();
+
+        config(['lunar.cart.pipelines.cart_lines' => [GetUnitPrice::class]]);
+        Livewire::test(CheckoutPage::class)
+            ->assertHasErrors('checkout')
+            ->call('checkout')->assertHasErrors('checkout')
+            ->assertSee('La personalización no está disponible en este momento. Contacta con la tienda.');
+        $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    public function test_multiple_garments_can_have_different_variants_names_and_numbers_with_shared_images(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        $otherVariant = ProductVariant::factory()->create([
+            'product_id' => $variant->product_id,
+            'tax_class_id' => TaxClass::getDefault()->id,
+            'stock' => 10,
+            'purchasable' => 'in_stock',
+            'shippable' => false,
+        ]);
+        Price::factory()->create([
+            'priceable_type' => $otherVariant->getMorphClass(),
+            'priceable_id' => $otherVariant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'price' => 3000,
+            'min_quantity' => 1,
+        ]);
+        $this->enablePersonalization($variant, ['back_name', 'back_number', 'front_crest']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name', 'back_number', 'front_crest'])
+            ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
+            ->call('startGarmentList')->call('addGarment')
+            ->set('garments.0.name', 'ANA')->set('garments.0.number', '07')
+            ->set('garments.1.variant', $otherVariant->id)
+            ->set('garments.1.name', 'LUIS')->set('garments.1.number', '12')
+            ->call('addGarment')
+            ->set('garments.2.name', 'MARIA')->set('garments.2.number', '3')
+            ->assertSee('Precio por prenda con personalización: €24.00')
+            ->assertSee('Precio por prenda con personalización: €34.00')
+            ->assertSee(['3 unidades', 'Precio web sin IVA', '€70.00', 'Personalización sin IVA', '€12.00', 'Total prendas sin IVA', '€82.00'])
+            ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
+
+        $cart = CartSession::current();
+        $this->assertCount(3, $cart->lines);
+        $this->assertSame(8200, $cart->subTotal->value);
+        $first = $cart->lines->firstWhere('purchasable_id', $variant->id);
+        $second = $cart->lines->firstWhere('purchasable_id', $otherVariant->id);
+        $this->assertSame('ANA', data_get($first->meta, 'personalization.options.back_name.value'));
+        $this->assertSame('07', data_get($first->meta, 'personalization.options.back_number.value'));
+        $this->assertSame('LUIS', data_get($second->meta, 'personalization.options.back_name.value'));
+        $this->assertSame('12', data_get($second->meta, 'personalization.options.back_number.value'));
+        $firstPath = data_get($first->meta, 'personalization.options.front_crest.file');
+        $secondPath = data_get($second->meta, 'personalization.options.front_crest.file');
+        $this->assertNotSame($firstPath, $secondPath);
+        Storage::disk('local')->assertExists([$firstPath, $secondPath]);
+        $this->assertSame('MARIA', data_get($cart->lines->last()->meta, 'personalization.options.back_name.value'));
+
+        $cart->setBillingAddress($this->address());
+        $order = $cart->createOrder();
+        $this->assertCount(3, $order->lines);
+        $this->assertSame(['ANA', 'LUIS', 'MARIA'], $order->lines->map(
+            fn ($line) => data_get($line->meta, 'personalization.options.back_name.value')
+        )->all());
+    }
+
+    public function test_multiple_garments_reject_other_products_and_insufficient_combined_stock(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 1]);
+        $otherProductVariant = $this->variant('Another product');
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])
+            ->call('startGarmentList')->call('addGarment')
+            ->set('garments.0.name', 'ANA')->set('garments.1.name', 'LUIS')
+            ->set('garments.1.variant', $otherProductVariant->id)
+            ->call('addToCart')->assertHasErrors('garments.1.variant')
+            ->assertSee('Selecciona una talla disponible de este producto.')
+            ->set('garments.1.variant', $variant->id)
+            ->call('addToCart')->assertHasErrors('garments')
+            ->assertSee('No hay existencias suficientes para todas las unidades de esta talla.');
+
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+    }
+
+    public function test_multiple_garments_validate_each_name_and_number_and_allow_removing_a_row(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name', 'back_number']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name', 'back_number'])
+            ->call('startGarmentList')->call('addGarment')
+            ->set('garments.0.name', 'ANA')->set('garments.0.number', '07')
+            ->set('garments.1.number', 'abc')
+            ->call('addToCart')
+            ->assertHasErrors(['garments.1.name', 'garments.1.number'])
+            ->assertSee('Introduce el nombre del jugador.')
+            ->assertSee('El dorsal solo puede contener números.')
+            ->call('removeGarment', 1)
+            ->call('addToCart')->assertHasNoErrors();
+
+        $line = CartSession::current()->lines->sole();
+        $this->assertSame('ANA', data_get($line->meta, 'personalization.options.back_name.value'));
+        $this->assertSame('07', data_get($line->meta, 'personalization.options.back_number.value'));
     }
 
     public function test_personalization_rejects_disabled_options_and_invalid_files(): void
@@ -322,7 +537,9 @@ class StorefrontTest extends TestCase
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->set('selection', ['front_crest'])
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png')->size(5121))
-            ->call('addToCart')->assertHasErrors('images.front_crest');
+            ->call('addToCart')->assertHasErrors('images.front_crest')
+            ->assertSee('No se ha podido utilizar la imagen. Debe ser PNG o JPG y no superar 5 MB.')
+            ->set('images.front_crest', null)->assertHasNoErrors('images.front_crest');
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->set('selection', ['front_crest'])
             ->set('images.front_crest', UploadedFile::fake()->create('test.pdf', 10, 'application/pdf'))
