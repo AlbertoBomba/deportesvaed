@@ -77,8 +77,8 @@ return [
          * Run these pipelines when the cart lines are being calculated.
         */
         'cart_lines' => [
-             GetUnitPrice::class,
-               \App\Pipelines\AddPersonalizationPrice::class,
+            GetUnitPrice::class,
+            \App\Pipelines\AddPersonalizationPrice::class,
         ],
     ],
 
