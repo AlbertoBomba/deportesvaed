@@ -69,6 +69,27 @@
     .empty-state {
         @apply col-span-full flex flex-col items-center gap-5 rounded-2xl border border-dashed border-ink/20 px-6 py-16 text-center text-muted;
     }
+
+    .product-description {
+        @apply overflow-x-auto text-sm leading-7 text-muted;
+    }
+
+    .product-description p + p {
+        @apply mt-4;
+    }
+
+    .product-description table {
+        @apply my-6 w-full min-w-[40rem] border-collapse text-left;
+    }
+
+    .product-description th,
+    .product-description td {
+        @apply border border-ink/20 px-3 py-2;
+    }
+
+    .product-description th {
+        @apply bg-paper font-bold text-ink;
+    }
 }
 
 [x-cloak] {

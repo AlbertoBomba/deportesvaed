@@ -12,6 +12,8 @@ use Livewire\Component;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 class ProductPage extends Component
 {
@@ -98,6 +100,19 @@ class ProductPage extends Component
         }
 
         return $this->images->first();
+    }
+
+    public function getDescriptionProperty(): string
+    {
+        $description = $this->product->translateAttribute('description');
+
+        if (! is_string($description) || trim($description) === '') {
+            return 'Prepárate para tu próximo objetivo. Selecciona las opciones disponibles y añade el producto a tu bolsa.';
+        }
+
+        return (new HtmlSanitizer(
+            (new HtmlSanitizerConfig)->allowSafeElements()
+        ))->sanitize($description);
     }
 
     public function render(): View

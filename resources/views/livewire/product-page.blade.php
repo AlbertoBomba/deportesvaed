@@ -4,7 +4,7 @@
         <a href="{{ route('search.view') }}" wire:navigate class="hover:text-accent">La colección</a><span aria-hidden="true">/</span>
         <span aria-current="page">{{ $this->product->translateAttribute('name') }}</span>
     </nav>
-    <div class="grid items-start gap-9 pb-14 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+    <div class="grid items-start gap-9 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
         <div x-data="{ activeImage: @js($this->image?->getAvailableUrl(['large', 'medium'])) }" wire:key="gallery_{{ $this->variant?->id ?? 'unavailable' }}">
             <div class="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-2xl bg-[#eeeee8]">
                 @if ($this->image)
@@ -64,11 +64,11 @@
                     <p class="rounded-xl bg-orange-50 p-4 text-sm text-orange-900" role="status">Esta combinación no está disponible.</p>
                 @endif
             </div>
-            <details class="mt-8 border-y border-ink/15 py-5" open>
-                <summary class="text-sm font-bold">Detalles del producto</summary>
-                <div class="mt-4 text-sm leading-7 text-muted">{{ strip_tags($this->product->translateAttribute('description') ?? '') ?: 'Prepárate para tu próximo objetivo. Selecciona las opciones disponibles y añade el producto a tu bolsa.' }}</div>
-            </details>
             <a class="mt-6 inline-flex items-center gap-3 text-xs font-semibold hover:text-accent" href="{{ route('search.view') }}" wire:navigate>Seguir explorando <x-store-icon class="size-4" /></a>
         </div>
     </div>
+    <details class="mt-14 border-y border-ink/15 py-5" open>
+        <summary class="text-sm font-bold">Detalles del producto</summary>
+        <div class="product-description mt-4">{!! $this->description !!}</div>
+    </details>
 </section>

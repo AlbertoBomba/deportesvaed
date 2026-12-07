@@ -27,6 +27,8 @@ use Lunar\Facades\ShippingManifest;
 use Lunar\FieldTypes\Text;
 use Lunar\FieldTypes\Toggle;
 use Lunar\FieldTypes\TranslatedText;
+use Lunar\Models\Attribute;
+use Lunar\Models\AttributeGroup;
 use Lunar\Models\Cart;
 use Lunar\Models\Channel;
 use Lunar\Models\Collection;
@@ -158,6 +160,24 @@ class StorefrontTest extends TestCase
         Livewire::test(ProductPage::class, ['slug' => $variant->product->defaultUrl->slug])
             ->set('selectedOptionValues', [$option->id => 99999])
             ->assertSee('Esta combinación no está disponible.');
+    }
+
+    public function test_product_description_renders_safe_rich_text_and_removes_scripts(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $attributes = $variant->product->attribute_data->all();
+        $attributes['description'] = new Text(
+            '<p>Balón de <strong>cuero</strong>.</p><table><thead><tr><th>Composición</th></tr></thead><tbody><tr><td>EVA, PU</td></tr></tbody></table><script>alert("xss")</script>'
+        );
+        $variant->product->update(['attribute_data' => $attributes]);
+
+        Livewire::test(ProductPage::class, ['slug' => $variant->product->defaultUrl->slug])
+            ->assertSee('<p>Balón de <strong>cuero</strong>.</p>', false)
+            ->assertSee('<table>', false)
+            ->assertSee('<td>EVA, PU</td>', false)
+            ->assertDontSee('<script', false)
+            ->assertDontSee('alert("xss")', false);
     }
 
     #[TestWith([[], '', '', ''])]
@@ -312,6 +332,59 @@ class StorefrontTest extends TestCase
             ->call('save')->assertHasNoErrors();
 
         $this->assertTrue($variant->product->fresh()->attribute_data->get('personalizacion_espalda_nombre')->getValue());
+    }
+
+    public function test_product_editor_preserves_translated_description_tables_after_saving(): void
+    {
+        $this->prepareStorefront();
+        Language::factory()->create(['code' => 'es', 'default' => false]);
+        $variant = $this->variant();
+        $group = AttributeGroup::factory()->create(['attributable_type' => Product::morphName()]);
+        $attribute = Attribute::factory()->create([
+            'attribute_group_id' => $group->id,
+            'attribute_type' => Product::morphName(),
+            'handle' => 'description',
+            'type' => TranslatedText::class,
+            'configuration' => ['richtext' => true],
+        ]);
+        $variant->product->productType->mappedAttributes()->syncWithoutDetaching([$attribute->id]);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        $document = [
+            'type' => 'doc',
+            'content' => [
+                ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Descripción']]],
+                ['type' => 'table', 'content' => [
+                    ['type' => 'tableRow', 'content' => [
+                        ['type' => 'tableHeader', 'content' => [
+                            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Material']]],
+                        ]],
+                        ['type' => 'tableCell', 'content' => [
+                            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Cuero']]],
+                        ]],
+                    ]],
+                ]],
+            ],
+        ];
+
+        Livewire::test(EditProduct::class, ['record' => $variant->product_id])
+            ->set('data.attribute_data.description.en', $document)
+            ->set('data.attribute_data.description.es', '<p>Texto en español</p>')
+            ->call('save')->assertHasNoErrors();
+
+        $description = $variant->product->fresh()->translateAttribute('description', 'en');
+        $this->assertStringContainsString('<table>', $description);
+        $this->assertStringContainsString('<th', $description);
+        $this->assertStringContainsString('<td', $description);
+        $this->assertStringContainsString('Cuero', $description);
+        $this->assertSame('<p>Texto en español</p>', $variant->product->fresh()->translateAttribute('description', 'es'));
+
+        Livewire::test(EditProduct::class, ['record' => $variant->product_id])
+            ->assertSet('data.attribute_data.description.en', $description)
+            ->call('save')->assertHasNoErrors();
+
+        $this->assertStringContainsString('<table>', $variant->product->fresh()->translateAttribute('description', 'en'));
     }
 
     public function test_personalization_options_render_valid_values_and_can_be_added_to_the_cart(): void
