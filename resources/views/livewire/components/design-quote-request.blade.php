@@ -112,13 +112,14 @@
         </div>
     </fieldset>
 
-    <div>
+    <div class="space-y-3">
+        @include('livewire.components.no-returns-consent')
         <button type="submit" class="button-primary w-full" wire:loading.attr="disabled" wire:target="requestQuote"
             x-bind:disabled="Object.keys(pendingUploads).length > 0 || Boolean(failedUploads.pendingDesignImages) || $wire.pendingDesignImages.length > 0">
             <span wire:loading.remove wire:target="requestQuote">Solicitar presupuesto</span>
             <span wire:loading wire:target="requestQuote" role="status">Enviando solicitud…</span>
         </button>
-        <p class="mt-2 text-center text-xs text-muted">Recibirás un enlace privado para seguir tu presupuesto.</p>
-        @error('designMode')<p class="mt-2 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
+        <p class="text-center text-xs text-muted">Recibirás un enlace privado para seguir tu presupuesto.</p>
+        @error('designMode')<p class="text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
     </div>
 </form>

@@ -231,6 +231,9 @@
         @endif
 
         @php($summary = $this->selectionSummary)
+        @if ($selection)
+            @include('livewire.components.no-returns-consent')
+        @endif
         <div class="@container rounded-2xl border border-ink/15 bg-white p-4">
             <div class="@2xl:flex @2xl:items-center @2xl:gap-4">
                 <div class="@2xl:min-w-0 @2xl:flex-1" aria-live="polite">

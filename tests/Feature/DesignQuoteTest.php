@@ -418,6 +418,23 @@ class DesignQuoteTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_design_requests_require_accepting_that_personalized_products_cannot_be_returned(): void
+    {
+        $variant = $this->prepareProduct();
+        Storage::fake('local');
+        Mail::fake();
+
+        $this->requestForm($variant)->set('acceptsNoReturns', false)
+            ->set('designImages', [UploadedFile::fake()->image('design.png')])
+            ->assertSee('Entiendo que los productos personalizados', false)
+            ->assertSee(route('personalized-returns.view'), false)
+            ->call('requestQuote')->assertHasErrors(['acceptsNoReturns' => 'accepted'])
+            ->assertSee(AddToCart::NO_RETURNS_MESSAGE);
+
+        $this->assertDatabaseCount('design_quotes', 0);
+        Mail::assertNothingSent();
+    }
+
     public function test_rate_limited_design_requests_do_not_store_images_or_send_mail(): void
     {
         $variant = $this->prepareProduct();
@@ -484,7 +501,8 @@ class DesignQuoteTest extends TestCase
             ->set('designMode', true)->call('addQuoteGarment')
             ->set('quoteGarments.0.quantity', 3)
             ->set('quoteName', 'ANA')->set('quoteEmail', 'ana@example.test')
-            ->set('quotePhone', '600000000')->set('quoteDescription', 'Diseño en el frontal.');
+            ->set('quotePhone', '600000000')->set('quoteDescription', 'Diseño en el frontal.')
+            ->set('acceptsNoReturns', true);
     }
 
     private function quote(ProductVariant $variant, array $attributes = []): DesignQuote

@@ -30,6 +30,8 @@ class AddToCart extends Component
 {
     use WithFileUploads;
 
+    public const NO_RETURNS_MESSAGE = 'Acepta que los productos personalizados no admiten devolución.';
+
     /**
      * The purchasable model we want to add to the cart.
      */
@@ -50,6 +52,8 @@ class AddToCart extends Component
     public array $images = [];
 
     public string $personalizationNotes = '';
+
+    public bool $acceptsNoReturns = false;
 
     public bool $multipleGarments = false;
 
@@ -239,6 +243,7 @@ class AddToCart extends Component
             'quoteGarments' => ['required', 'array', 'min:1', 'max:100'],
             'quoteGarments.*.variant' => ['required', 'integer', Rule::in($this->availableVariants->modelKeys())],
             'quoteGarments.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
+            'acceptsNoReturns' => ['accepted'],
         ], [
             'quoteName.*' => 'Introduce tu nombre (máximo 255 caracteres).',
             'quoteEmail.*' => 'Introduce un correo electrónico válido.',
@@ -252,6 +257,7 @@ class AddToCart extends Component
             'quoteGarments.required' => 'Añade al menos una talla y sus unidades.',
             'quoteGarments.*.variant.*' => 'Selecciona una talla disponible del color elegido.',
             'quoteGarments.*.quantity.*' => 'Introduce entre 1 y 100 unidades por talla.',
+            'acceptsNoReturns.accepted' => self::NO_RETURNS_MESSAGE,
         ]);
         if (collect($data['quoteGarments'])->sum('quantity') > 100) {
             $this->addError('quoteGarments', 'Puedes solicitar hasta 100 prendas por presupuesto.');
@@ -461,6 +467,7 @@ class AddToCart extends Component
             'garments.*.number' => $this->multipleGarments && in_array('back_number', $this->selection, true) ? ['required', 'string', 'regex:/^[0-9]+$/', 'max:10'] : ['exclude'],
             'images' => ['array'],
             'personalizationNotes' => ['nullable', 'string', 'max:500'],
+            'acceptsNoReturns' => $this->selection ? ['accepted'] : ['exclude'],
         ];
 
         foreach (['back_sponsor', 'front_crest', 'front_sponsor'] as $key) {
@@ -489,6 +496,7 @@ class AddToCart extends Component
             'garments.*.number.max' => 'El dorsal no puede superar 10 cifras.',
             'images.*.image' => 'La imagen debe ser un archivo PNG o JPG.',
             'images.*.mimes' => 'La imagen debe ser un archivo PNG o JPG.',
+            'acceptsNoReturns.accepted' => self::NO_RETURNS_MESSAGE,
         ];
     }
 
@@ -586,7 +594,11 @@ class AddToCart extends Component
                     }
 
                     $notes = $this->personalizationOptions ? trim($validated['personalizationNotes'] ?? '') : '';
-                    $meta = $options || $notes ? ['personalization' => ['options' => $options, 'notes' => $notes]] : [];
+                    $meta = $options || $notes ? ['personalization' => array_filter([
+                        'options' => $options,
+                        'notes' => $notes,
+                        'no_returns_accepted' => $options ? true : null,
+                    ], fn ($value): bool => $value !== null)] : [];
                     $cart->add($variants->get($garment['variant']), $garment['quantity'] ?? 1, $meta);
                 }
             });
@@ -600,7 +612,7 @@ class AddToCart extends Component
 
             throw $exception;
         }
-        $this->reset(['selection', 'playerName', 'playerNumber', 'images', 'personalizationNotes', 'multipleGarments', 'garments']);
+        $this->reset(['selection', 'playerName', 'playerNumber', 'images', 'personalizationNotes', 'acceptsNoReturns', 'multipleGarments', 'garments']);
         $this->dispatch('add-to-cart');
         $this->redirectRoute($checkout ? 'checkout.view' : 'search.view', navigate: true);
     }

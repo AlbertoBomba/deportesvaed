@@ -223,7 +223,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
             ->call('addToCart', $checkout)
             ->assertHasNoErrors()->assertRedirect(route($destination));
 
@@ -239,7 +239,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])
             ->call('startGarmentList')
             ->call('addToCart', true)->assertHasErrors('garments.0.name')->assertNoRedirect();
 
@@ -257,7 +257,7 @@ class StorefrontTest extends TestCase
             ->call('removeGarment', 0)
             ->assertSee('Añade una prenda para calcular el importe.')
             ->call('addGarment')->call('addGarment')
-            ->set('selection', ['front_crest', 'front_sponsor'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest', 'front_sponsor'])
             ->assertSee(['2 unidades', 'Precio web sin IVA', '€40.00', 'Personalización sin IVA', '€4.00', 'Total prendas sin IVA', '€44.00'])
             ->set('garments.0.variant', 999999)
             ->assertSee('No se puede calcular el importe. Revisa las tallas y cantidades o contacta con la tienda.');
@@ -324,7 +324,7 @@ class StorefrontTest extends TestCase
             ->assertSee('value="front_crest" wire:model.live="selection"', false)
             ->assertSee('value="front_sponsor" wire:model.live="selection"', false)
             ->assertSee('value="back_name" wire:model.live="selection"', false)
-            ->set('selection', ['front_crest', 'front_sponsor'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest', 'front_sponsor'])
             ->call('startGarmentList')
             ->assertSee('+2 €')
             ->assertSee('€22.00')
@@ -339,6 +339,45 @@ class StorefrontTest extends TestCase
         $cart = CartSession::current();
         $this->assertSame(2400, $cart->subTotal->value);
         $this->assertSame('ANA', data_get($cart->lines->sole()->meta, 'personalization.options.back_name.value'));
+        $this->assertTrue(data_get($cart->lines->sole()->meta, 'personalization.no_returns_accepted'));
+    }
+
+    public function test_personalized_products_require_accepting_the_no_returns_conditions(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertDontSee('Entiendo que los productos personalizados', false)
+            ->set('selection', ['back_name'])->set('garments.0.name', 'ANA')
+            ->assertSee('Entiendo que los productos personalizados', false)
+            ->assertSee(route('personalized-returns.view'), false)
+            ->call('addToCart')->assertHasErrors(['acceptsNoReturns' => 'accepted'])
+            ->assertSee(AddToCart::NO_RETURNS_MESSAGE)->assertNotDispatched('add-to-cart');
+
+        $this->assertTrue(CartSession::current()?->lines->isEmpty() ?? true);
+    }
+
+    public function test_products_without_personalization_do_not_require_accepting_the_no_returns_conditions(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
+
+        $this->assertNull(data_get(CartSession::current()->lines->sole()->meta, 'personalization'));
+    }
+
+    public function test_personalized_returns_page_explains_the_conditions(): void
+    {
+        $this->prepareStorefront();
+
+        $this->get(route('personalized-returns.view'))->assertOk()
+            ->assertSee('Devoluciones de productos personalizados')
+            ->assertSee('artículo 103.c');
     }
 
     public function test_personalization_costs_once_per_zone_per_item_and_is_saved_in_order(): void
@@ -352,7 +391,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name', 'back_number', 'front_crest', 'front_sponsor', 'right_sleeve']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name', 'back_number', 'front_crest', 'front_sponsor', 'right_sleeve'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'back_number', 'front_crest', 'front_sponsor', 'right_sleeve'])
             ->call('startGarmentList')->call('addGarment')
             ->set('garments.0.name', 'GARCÍA')->set('garments.1.name', 'GARCÍA')
             ->set('garments.0.number', '07')->set('garments.1.number', '07')
@@ -392,7 +431,7 @@ class StorefrontTest extends TestCase
 
         config(['lunar.cart.pipelines.cart_lines' => [GetUnitPrice::class]]);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
             ->call('addToCart')->assertHasErrors('selection')
             ->assertSee('La personalización no está disponible en este momento. Contacta con la tienda.');
         $this->assertDatabaseCount('lunar_cart_lines', 0);
@@ -402,7 +441,7 @@ class StorefrontTest extends TestCase
             GetUnitPrice::class,
         ]]);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
             ->call('addToCart')->assertHasErrors('selection');
         $this->assertDatabaseCount('lunar_cart_lines', 0);
 
@@ -411,7 +450,7 @@ class StorefrontTest extends TestCase
             AddPersonalizationPrice::class,
         ]]);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')
             ->call('addToCart')->assertHasNoErrors();
 
         config(['lunar.cart.pipelines.cart_lines' => [GetUnitPrice::class]]);
@@ -445,7 +484,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name', 'back_number', 'front_crest']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name', 'back_number', 'front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'back_number', 'front_crest'])
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->call('startGarmentList')->call('addGarment')
             ->set('garments.0.name', 'ANA')->set('garments.0.number', '07')
@@ -490,7 +529,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])
             ->call('startGarmentList')->call('addGarment')
             ->set('garments.0.name', 'ANA')->set('garments.1.name', 'LUIS')
             ->set('garments.1.variant', $otherProductVariant->id)
@@ -562,7 +601,7 @@ class StorefrontTest extends TestCase
             ->assertSee($redImage->getAvailableUrl(['large', 'medium']));
 
         Livewire::test(AddToCart::class, ['purchasable' => $white->fresh()])
-            ->set('selection', ['back_name'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])
             ->set('personalizationNotes', 'Nota común')
             ->assertSee($redImage->getAvailableUrl(['small']))
             ->call('startGarmentList')
@@ -589,7 +628,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name', 'back_number']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name', 'back_number'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'back_number'])
             ->call('startGarmentList')->call('addGarment')
             ->set('garments.0.name', 'ANA')->set('garments.0.number', '07')
             ->set('garments.1.number', 'abc')
@@ -615,18 +654,18 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['front_crest']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'Test')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'Test')
             ->call('addToCart')->assertHasErrors('selection.0')
             ->assertSee('Esta opción de personalización ya no está disponible. Actualiza la página.');
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png')->size(12288))
             ->call('addToCart')->assertHasErrors('images.front_crest')
             ->assertSee('No se ha podido utilizar la imagen. Debe ser PNG o JPG y pesar menos de 12 MB.')
             ->set('images.front_crest', null)->assertHasNoErrors('images.front_crest');
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->create('test.pdf', 10, 'application/pdf'))
             ->call('addToCart')->assertHasErrors('images.front_crest');
@@ -641,7 +680,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['front_crest']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png')->size(12288))
             ->set('selection', [])
@@ -658,7 +697,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_number']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_number'])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_number'])
             ->call('startGarmentList')
             ->set('garments.0.number', 'abc')
             ->set('selection', [])
@@ -675,7 +714,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['front_sponsor']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_sponsor'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_sponsor'])
             ->call('startGarmentList')
             ->set('images.front_sponsor', UploadedFile::fake()->image('sponsor.jpg')->size(12288 - 1 / 1024))
             ->call('addToCart')->assertHasNoErrors();
@@ -691,7 +730,7 @@ class StorefrontTest extends TestCase
         $variant = $this->variant();
         $this->enablePersonalization($variant, ['front_crest']);
         $component = Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest']);
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest']);
 
         $component->set('images.front_crest', UploadedFile::fake()->image('original.png'))
             ->assertSeeHtml('alt="Vista previa de original.png"');
@@ -726,7 +765,7 @@ class StorefrontTest extends TestCase
         $variant = $this->variant();
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->call('addToCart')->assertHasNoErrors();
@@ -746,7 +785,7 @@ class StorefrontTest extends TestCase
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->call('addToCart')->assertHasNoErrors();
@@ -770,9 +809,9 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')->call('addToCart')->assertHasNoErrors();
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')->call('addToCart')->assertHasNoErrors();
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'LUIS')->call('addToCart')->assertHasNoErrors();
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'LUIS')->call('addToCart')->assertHasNoErrors();
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->call('startGarmentList')->call('addToCart')->assertHasErrors('garments');
         $this->assertCount(2, CartSession::current()->lines);
@@ -790,7 +829,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name']);
         foreach (['ANA', 'LUIS'] as $name) {
             Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-                ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', $name)->call('addToCart')->assertHasNoErrors();
+                ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', $name)->call('addToCart')->assertHasNoErrors();
         }
         $checkout = Livewire::test(CheckoutPage::class)
             ->set('billing', $this->address())->call('saveAddress', 'billing');
@@ -809,7 +848,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['left_sleeve']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['left_sleeve'])
+            ->set('acceptsNoReturns', true)->set('selection', ['left_sleeve'])
             ->call('startGarmentList')
             ->call('addToCart')->assertHasErrors('selection')
             ->assertSee('La personalización no está disponible en este momento.');
@@ -825,7 +864,7 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['back_name']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')->call('addToCart')->assertHasNoErrors();
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])->call('startGarmentList')->set('garments.0.name', 'ANA')->call('addToCart')->assertHasNoErrors();
 
         $cart = CartSession::current();
         $this->assertSame(2200, $cart->subTotal->value);
@@ -841,7 +880,7 @@ class StorefrontTest extends TestCase
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->call('addToCart')->assertHasNoErrors();
@@ -874,7 +913,7 @@ class StorefrontTest extends TestCase
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->call('addToCart')->assertHasNoErrors();
@@ -902,7 +941,7 @@ class StorefrontTest extends TestCase
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
-            ->set('selection', ['front_crest'])
+            ->set('acceptsNoReturns', true)->set('selection', ['front_crest'])
             ->call('startGarmentList')
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->call('addToCart')->assertHasNoErrors();

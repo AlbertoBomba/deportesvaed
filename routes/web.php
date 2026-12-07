@@ -15,6 +15,7 @@ Route::get('/products/{slug}', ProductPage::class)->name('product.view');
 Route::get('/search', SearchPage::class)->name('search.view');
 Route::get('/checkout', CheckoutPage::class)->name('checkout.view');
 Route::get('/checkout/success', CheckoutSuccessPage::class)->name('checkout-success.view');
+Route::view('/devoluciones-productos-personalizados', 'pages.personalized-returns')->name('personalized-returns.view');
 
 Route::prefix('presupuestos')->name('design-quotes.')->middleware('throttle:60,1')->group(function (): void {
     Route::get('/{quotation:token}', [DesignQuoteController::class, 'show'])->name('show');
