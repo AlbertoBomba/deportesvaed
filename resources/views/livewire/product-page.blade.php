@@ -64,7 +64,6 @@
                     <p class="rounded-xl bg-orange-50 p-4 text-sm text-orange-900" role="status">Esta combinación no está disponible.</p>
                 @endif
             </div>
-            <div class="mt-6 flex items-start gap-3 text-xs leading-6 text-muted"><x-store-icon name="shield" class="mt-0.5 size-5 shrink-0" /><p>Revisa tu selección y todos los detalles del pedido antes de confirmarlo.</p></div>
             <details class="mt-8 border-y border-ink/15 py-5" open>
                 <summary class="text-sm font-bold">Detalles del producto</summary>
                 <div class="mt-4 text-sm leading-7 text-muted">{{ strip_tags($this->product->translateAttribute('description') ?? '') ?: 'Prepárate para tu próximo objetivo. Selecciona las opciones disponibles y añade el producto a tu bolsa.' }}</div>

@@ -77,12 +77,21 @@ class AddToCart extends Component
     #[Locked]
     public ?int $submittedQuoteId = null;
 
+    /**
+     * Whether the current request submitted the form, so its errors are shown in a dialog.
+     */
+    protected bool $showErrorSummary = false;
+
     public function mount(): void
     {
         $this->selectedColor = $this->colorOption
             ? $this->purchasable->values->firstWhere('product_option_id', $this->colorOption->id)?->id
                 ?? $this->colorValues->first()['value']->id
             : null;
+
+        if ($this->personalizationOptions) {
+            $this->startGarmentList();
+        }
     }
 
     public function updatedImages(mixed $value, ?string $key): void
@@ -171,9 +180,8 @@ class AddToCart extends Component
 
         if ($this->selectedColor !== $valueId) {
             $this->selectedColor = $valueId;
-            $this->garments = [];
+            $this->startGarmentList();
             $this->quoteGarments = [];
-            $this->multipleGarments = false;
             $this->resetValidation(['garments', 'garments.*']);
             $this->dispatch('personalization-color-changed', variantId: $color['variant']->id);
         }
@@ -209,6 +217,7 @@ class AddToCart extends Component
 
     public function requestQuote(DesignQuotes $quotes): void
     {
+        $this->showErrorSummary = true;
         abort_unless($this->designMode && $this->purchasable && StorefrontCatalog::products()
             ->whereKey($this->purchasable->product_id)->exists(), 404);
         $this->purchasable->unsetRelation('product');
@@ -277,6 +286,7 @@ class AddToCart extends Component
             return;
         }
 
+        $this->multipleGarments = true;
         $this->garments[] = ['variant' => $this->availableVariants->first()?->id, 'name' => '', 'number' => ''];
     }
 
@@ -484,6 +494,7 @@ class AddToCart extends Component
 
     public function addToCart(bool $checkout = false): void
     {
+        $this->showErrorSummary = true;
         if ($this->designMode) {
             $this->addError('designMode', 'Solicita un presupuesto de tu diseño antes de comprar.');
 
@@ -601,8 +612,32 @@ class AddToCart extends Component
         }
     }
 
+    /**
+     * @return list<string>
+     */
+    private function errorSummary(): array
+    {
+        if (! $this->showErrorSummary) {
+            return [];
+        }
+
+        return collect($this->getErrorBag()->messages())
+            ->flatMap(function (array $messages, string $key): array {
+                $prefix = preg_match('/^(garments|quoteGarments)\.(\d+)\./', $key, $match)
+                    ? ($match[1] === 'garments' ? 'Prenda ' : 'Talla ').((int) $match[2] + 1).': '
+                    : '';
+
+                return array_map(fn (string $message): string => $prefix.$message, $messages);
+            })
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function render(): View
     {
-        return view('livewire.components.add-to-cart');
+        return view('livewire.components.add-to-cart', [
+            'errorSummary' => $this->errorSummary(),
+        ]);
     }
 }

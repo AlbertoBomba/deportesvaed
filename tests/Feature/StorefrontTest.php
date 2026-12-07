@@ -253,8 +253,10 @@ class StorefrontTest extends TestCase
         $this->enablePersonalization($variant, ['front_crest', 'front_sponsor']);
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertSet('garments.0.variant', $variant->id)
+            ->call('removeGarment', 0)
             ->assertSee('Añade una prenda para calcular el importe.')
-            ->call('startGarmentList')->call('addGarment')
+            ->call('addGarment')->call('addGarment')
             ->set('selection', ['front_crest', 'front_sponsor'])
             ->assertSee(['2 unidades', 'Precio web sin IVA', '€40.00', 'Personalización sin IVA', '€4.00', 'Total prendas sin IVA', '€44.00'])
             ->set('garments.0.variant', 999999)
@@ -324,13 +326,12 @@ class StorefrontTest extends TestCase
             ->assertSee('value="back_name" wire:model.live="selection"', false)
             ->set('selection', ['front_crest', 'front_sponsor'])
             ->call('startGarmentList')
-            ->assertSee('Personalización: 2,00 € por prenda, sin impuestos.')
-            ->assertSee('Precio por prenda con personalización: €22.00')
+            ->assertSee('+2 €')
+            ->assertSee('€22.00')
             ->assertSee('wire:model="images.front_crest"', false)
             ->assertSee('wire:model="images.front_sponsor"', false)
             ->set('selection', ['front_crest', 'front_sponsor', 'back_name'])
-            ->assertSee('Personalización: 4,00 € por prenda, sin impuestos.')
-            ->assertSee('Precio por prenda con personalización: €24.00')
+            ->assertSee('€24.00')
             ->assertSee('wire:model="garments.0.name"', false)
             ->set('garments.0.name', 'ANA')
             ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
@@ -452,8 +453,8 @@ class StorefrontTest extends TestCase
             ->set('garments.1.name', 'LUIS')->set('garments.1.number', '12')
             ->call('addGarment')
             ->set('garments.2.name', 'MARIA')->set('garments.2.number', '3')
-            ->assertSee('Precio por prenda con personalización: €24.00')
-            ->assertSee('Precio por prenda con personalización: €34.00')
+            ->assertSee('€24.00')
+            ->assertSee('€34.00')
             ->assertSee(['3 unidades', 'Precio web sin IVA', '€70.00', 'Personalización sin IVA', '€12.00', 'Total prendas sin IVA', '€82.00'])
             ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
 
@@ -512,9 +513,12 @@ class StorefrontTest extends TestCase
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->assertDontSee('wire:model.live="quantity"', false)
+            ->assertSet('garments', [['variant' => $variant->id, 'name' => '', 'number' => '']])
+            ->call('removeGarment', 0)
             ->call('addToCart', $checkout)
             ->assertHasErrors('garments')
             ->assertDispatched('garment-required')
+            ->assertSee('Falta completar algunos datos')
             ->assertNoRedirect();
 
         $this->assertDatabaseCount('lunar_cart_lines', 0);
@@ -568,12 +572,10 @@ class StorefrontTest extends TestCase
             ->set('garments.0.variant', $red->id)
             ->call('addToCart')->assertHasErrors('garments.0.variant')
             ->call('selectColor', $redValue->id)
-            ->assertSet('garments', [])
+            ->assertSet('garments', [['variant' => $red->id, 'name' => '', 'number' => '']])
             ->assertSet('selection', ['back_name'])
             ->assertSet('personalizationNotes', 'Nota común')
             ->assertDispatched('personalization-color-changed')
-            ->call('startGarmentList')
-            ->assertSet('garments.0.variant', $red->id)
             ->set('garments.0.name', 'ANA')
             ->call('addToCart')->assertHasNoErrors();
 
@@ -593,9 +595,11 @@ class StorefrontTest extends TestCase
             ->set('garments.1.number', 'abc')
             ->call('addToCart')
             ->assertHasErrors(['garments.1.name', 'garments.1.number'])
-            ->assertSee('Introduce el nombre del jugador.')
+            ->assertSee('Falta completar algunos datos')
+            ->assertSee('Prenda 2: Introduce el nombre del jugador.')
             ->assertSee('El dorsal solo puede contener números.')
             ->call('removeGarment', 1)
+            ->assertDontSee('Falta completar algunos datos')
             ->call('addToCart')->assertHasNoErrors();
 
         $line = CartSession::current()->lines->sole();

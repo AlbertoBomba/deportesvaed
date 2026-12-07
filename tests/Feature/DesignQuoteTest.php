@@ -169,14 +169,15 @@ class DesignQuoteTest extends TestCase
 
         Livewire::test(AddToCart::class, ['purchasable' => $variant])
             ->set('designMode', true)->call('requestQuote')
-            ->assertHasErrors(['quoteName', 'quoteEmail', 'quotePhone', 'quoteDescription', 'quoteGarments', 'designImages']);
+            ->assertHasErrors(['quoteName', 'quoteEmail', 'quotePhone', 'quoteDescription', 'quoteGarments', 'designImages'])
+            ->assertSee(['Falta completar algunos datos', 'Introduce tu nombre (máximo 255 caracteres).', 'Sube al menos una imagen de tu diseño.']);
         $this->requestForm($variant)
             ->set('quoteGarments.0.variant', $foreignVariant->id)
             ->set('designImages', [UploadedFile::fake()->image('oversize.jpg')->size(12288)])
             ->call('requestQuote')
             ->assertHasErrors(['quoteGarments.0.variant', 'designImages.0'])
             ->assertSee('La imagen debe pesar menos de 12 MB.')
-            ->assertSee('Selecciona una talla disponible del color elegido.');
+            ->assertSee('Talla 1: Selecciona una talla disponible del color elegido.');
 
         $this->assertDatabaseCount('design_quotes', 0);
         Mail::assertNothingSent();
