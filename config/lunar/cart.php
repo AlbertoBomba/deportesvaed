@@ -77,8 +77,8 @@ return [
          * Run these pipelines when the cart lines are being calculated.
         */
         'cart_lines' => [
-            GetUnitPrice::class,
-            AddPersonalizationPrice::class,
+             GetUnitPrice::class,
+               \App\Pipelines\AddPersonalizationPrice::class,
         ],
     ],
 
@@ -179,4 +179,7 @@ return [
         'prune_interval' => 90, // days
 
     ],
+
+   
+
 ];
