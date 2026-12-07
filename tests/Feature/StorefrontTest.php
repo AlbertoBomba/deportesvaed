@@ -680,6 +680,28 @@ class StorefrontTest extends TestCase
         Storage::disk('local')->assertExists($path);
     }
 
+    public function test_personalization_images_can_be_previewed_replaced_and_removed(): void
+    {
+        $this->prepareStorefront();
+        Storage::fake('local');
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['front_crest']);
+        $component = Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['front_crest']);
+
+        $component->set('images.front_crest', UploadedFile::fake()->image('original.png'))
+            ->assertSeeHtml('alt="Vista previa de original.png"');
+
+        $this->get($component->get('images.front_crest')->temporaryUrl())->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        $component->set('images.front_crest', UploadedFile::fake()->image('replacement.jpg'))
+            ->assertSeeHtml('alt="Vista previa de replacement.jpg"')
+            ->assertDontSeeHtml('alt="Vista previa de original.png"')
+            ->set('images.front_crest', null)
+            ->assertDontSeeHtml('alt="Vista previa de replacement.jpg"')
+            ->assertHasNoErrors();
+    }
+
     #[TestWith([12582911, true])]
     #[TestWith([12582912, false])]
     #[TestWith([12582913, false])]

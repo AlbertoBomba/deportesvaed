@@ -62,6 +62,8 @@ class AddToCart extends Component
 
     public array $designImages = [];
 
+    public array $pendingDesignImages = [];
+
     public array $quoteGarments = [];
 
     public string $quoteName = '';
@@ -88,6 +90,40 @@ class AddToCart extends Component
         if ($key !== null) {
             $this->resetValidation('images.'.$key);
         }
+    }
+
+    public function updatedPendingDesignImages(): void
+    {
+        $this->resetValidation(['pendingDesignImages', 'pendingDesignImages.*']);
+        if (! $this->pendingDesignImages) {
+            return;
+        }
+
+        if (count($this->designImages) + count($this->pendingDesignImages) > 8) {
+            $this->addError('pendingDesignImages', 'Puedes subir hasta 8 imágenes. Quita alguna antes de añadir más.');
+
+            return;
+        }
+
+        $this->validate([
+            'pendingDesignImages' => ['array', 'max:8'],
+            'pendingDesignImages.*' => ['required', ...ProductPersonalization::imageRules()],
+        ], [
+            'pendingDesignImages.max' => 'Puedes subir hasta 8 imágenes.',
+            'pendingDesignImages.*.image' => 'Cada imagen debe ser PNG o JPG.',
+            'pendingDesignImages.*.mimes' => 'Cada imagen debe ser PNG o JPG.',
+        ]);
+
+        $this->designImages = array_merge($this->designImages, $this->pendingDesignImages);
+        $this->pendingDesignImages = [];
+        $this->resetValidation(['designImages', 'designImages.*']);
+    }
+
+    public function removeDesignImage(int $index): void
+    {
+        unset($this->designImages[$index]);
+        $this->designImages = array_values($this->designImages);
+        $this->resetValidation(['designImages', 'designImages.*']);
     }
 
     public function getAllVariantsProperty(): Collection
@@ -190,6 +226,7 @@ class AddToCart extends Component
             'quoteDescription' => ['required', 'string', 'max:5000'],
             'designImages' => ['required', 'array', 'min:1', 'max:8'],
             'designImages.*' => ['required', ...ProductPersonalization::imageRules()],
+            'pendingDesignImages' => ['array', 'size:0'],
             'quoteGarments' => ['required', 'array', 'min:1', 'max:100'],
             'quoteGarments.*.variant' => ['required', 'integer', Rule::in($this->availableVariants->modelKeys())],
             'quoteGarments.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
@@ -202,6 +239,7 @@ class AddToCart extends Component
             'designImages.max' => 'Puedes subir hasta 8 imágenes.',
             'designImages.*.image' => 'Cada imagen debe ser PNG o JPG.',
             'designImages.*.mimes' => 'Cada imagen debe ser PNG o JPG.',
+            'pendingDesignImages.size' => 'Corrige o descarta la última carga de imágenes antes de enviar.',
             'quoteGarments.required' => 'Añade al menos una talla y sus unidades.',
             'quoteGarments.*.variant.*' => 'Selecciona una talla disponible del color elegido.',
             'quoteGarments.*.quantity.*' => 'Introduce entre 1 y 100 unidades por talla.',

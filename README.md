@@ -81,7 +81,7 @@ solo las opciones disponibles en la sección **Personalización**.
 
 El cliente puede seleccionar nombre, número y sponsor en la espalda; escudo y
 sponsor en el frontal; y cada manga. Las imágenes de escudo y sponsors son
-opcionales, en PNG o JPG de menos de 12 MB; para diseños de mangas o archivos mayores
+opcionales, en PNG o JPG de menos de 12 MB, con vista previa tras la carga; para diseños de mangas o archivos mayores
 debe contactar con la tienda. Las observaciones quedan asociadas a la línea del
 pedido. Todas las unidades de una línea llevan la misma personalización.
 En productos personalizables el cliente debe añadir al menos una prenda a la
@@ -111,8 +111,10 @@ servidor web permiten imágenes de menos de 12 MB y el tamaño adicional de la p
 En productos personalizables, **Subir mi diseño** sustituye el formulario de
 personalización y la compra por una solicitud de presupuesto. El cliente indica
 nombre, correo, teléfono, descripción, tallas y unidades del color seleccionado.
-Puede adjuntar de 1 a 8 imágenes PNG/JPG de menos de 12 MB cada una y solicitar hasta
-100 prendas. La solicitud guarda el producto y sus variantes, sin crear un
+Puede adjuntar de 1 a 8 imágenes PNG/JPG de menos de 12 MB cada una, añadirlas en
+varias cargas sin perder las anteriores, previsualizarlas y quitarlas individualmente.
+Una carga inválida conserva las imágenes anteriores y debe corregirse o descartarse
+antes de enviar. Puede solicitar hasta 100 prendas. La solicitud guarda el producto y sus variantes, sin crear un
 carrito ni un pedido.
 
 En Lunar, **Ventas > Presupuestos** permite revisar solicitudes, descargar

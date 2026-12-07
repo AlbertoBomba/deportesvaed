@@ -50,8 +50,15 @@ class DesignQuoteTest extends TestCase
         Mail::fake();
 
         $component = $this->requestForm($variant)
-            ->set('designImages', [UploadedFile::fake()->image('front.png')->size(12288 - 1 / 1024), UploadedFile::fake()->image('back.jpg')])
-            ->call('requestQuote')->assertHasNoErrors();
+            ->set('pendingDesignImages', [UploadedFile::fake()->image('front.png')->size(12288 - 1 / 1024)])
+            ->assertSet('pendingDesignImages', [])
+            ->set('pendingDesignImages', [UploadedFile::fake()->image('back.jpg')])
+            ->assertHasNoErrors()
+            ->assertSeeHtml('alt="Vista previa de front.png"')
+            ->assertSeeHtml('alt="Vista previa de back.jpg"');
+
+        $this->get($component->get('designImages.0')->temporaryUrl())->assertOk()->assertHeader('Content-Type', 'image/png');
+        $component->call('requestQuote')->assertHasNoErrors();
 
         $quote = DesignQuote::query()->sole();
         $component->assertRedirect($quote->customerUrl());
@@ -60,6 +67,7 @@ class DesignQuoteTest extends TestCase
         $this->assertSame(3, $quote->garments[0]['quantity']);
         $this->assertSame($variant->id, $quote->garments[0]['variant_id']);
         $this->assertCount(2, $quote->images);
+        $this->assertSame(['front.png', 'back.jpg'], array_column($quote->images, 'name'));
         foreach ($quote->images as $image) {
             Storage::disk('local')->assertExists($image['path']);
         }
@@ -85,6 +93,71 @@ class DesignQuoteTest extends TestCase
             ->call('addToCart')->assertHasErrors('designMode');
 
         $this->assertDatabaseCount('lunar_cart_lines', 0);
+    }
+
+    public function test_design_images_can_be_removed_and_added_without_exceeding_eight(): void
+    {
+        $variant = $this->prepareProduct();
+        Storage::fake('local');
+        Mail::fake();
+        $images = [];
+        for ($index = 0; $index < 8; $index++) {
+            $images[] = UploadedFile::fake()->image('design-'.$index.'.png');
+        }
+        $component = $this->requestForm($variant)->set('pendingDesignImages', $images)->assertHasNoErrors();
+
+        $component->set('pendingDesignImages', [UploadedFile::fake()->image('extra.png')])
+            ->assertHasErrors('pendingDesignImages')
+            ->assertSee('Puedes subir hasta 8 imágenes. Quita alguna antes de añadir más.')
+            ->assertSeeHtml('alt="Vista previa de design-0.png"')
+            ->call('requestQuote')->assertHasErrors('pendingDesignImages');
+
+        $this->assertCount(8, $component->get('designImages'));
+        $this->assertDatabaseCount('design_quotes', 0);
+        Mail::assertNothingSent();
+
+        $component->set('pendingDesignImages', [])
+            ->call('removeDesignImage', 3)
+            ->assertDontSeeHtml('alt="Vista previa de design-3.png"')
+            ->set('pendingDesignImages', [UploadedFile::fake()->image('extra.png')])
+            ->assertHasNoErrors()
+            ->assertSeeHtml('alt="Vista previa de extra.png"')
+            ->call('requestQuote')->assertHasNoErrors();
+
+        $quote = DesignQuote::query()->sole();
+        $this->assertSame(['design-0.png', 'design-1.png', 'design-2.png', 'design-4.png', 'design-5.png', 'design-6.png', 'design-7.png', 'extra.png'], array_column($quote->images, 'name'));
+        $component->assertRedirect($quote->customerUrl());
+        Mail::assertSent(DesignQuoteMail::class);
+    }
+
+    #[TestWith(['pdf', 'Cada imagen debe ser PNG o JPG.'])]
+    #[TestWith(['oversized', 'La imagen debe pesar menos de 12 MB.'])]
+    public function test_invalid_design_uploads_preserve_previous_images_and_can_be_discarded(string $type, string $message): void
+    {
+        $variant = $this->prepareProduct();
+        Storage::fake('local');
+        Mail::fake();
+        $image = $type === 'pdf'
+            ? UploadedFile::fake()->create('invalid.pdf', 10, 'application/pdf')
+            : UploadedFile::fake()->image('invalid.png')->size(12288);
+        $component = $this->requestForm($variant)
+            ->set('pendingDesignImages', [UploadedFile::fake()->image('original.png')]);
+
+        $component->set('pendingDesignImages', [$image])
+            ->assertHasErrors('pendingDesignImages.0')->assertSee($message)
+            ->assertSeeHtml('alt="Vista previa de original.png"')
+            ->assertDontSeeHtml('alt="Vista previa de invalid.png"')
+            ->call('requestQuote')->assertHasErrors('pendingDesignImages');
+
+        $this->assertCount(1, $component->get('designImages'));
+        $this->assertDatabaseCount('design_quotes', 0);
+        Mail::assertNothingSent();
+
+        $component->set('pendingDesignImages', [])
+            ->call('requestQuote')->assertHasNoErrors();
+
+        $this->assertSame(['original.png'], array_column(DesignQuote::query()->sole()->images, 'name'));
+        Mail::assertSent(DesignQuoteMail::class);
     }
 
     public function test_design_requests_validate_contact_images_and_product_variants(): void

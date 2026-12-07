@@ -1,7 +1,7 @@
 <div x-data="{ pendingUploads: {}, failedUploads: {}, highlightGarmentButton: false, imageLimitBytes: {{ \App\Support\ProductPersonalization::IMAGE_LIMIT_BYTES }} }"
     x-on:garment-required.window="highlightGarmentButton = true; $refs.garmentDialog.showModal()"
     x-on:livewire-upload-start="pendingUploads[$event.detail.property] = true; delete failedUploads[$event.detail.property]"
-    x-on:livewire-upload-finish="delete pendingUploads[$event.detail.property]; if ($event.target.files[0].size >= imageLimitBytes || ($event.target.files[0].type !== '' && !['image/png', 'image/jpeg'].includes($event.target.files[0].type))) failedUploads[$event.detail.property] = true"
+    x-on:livewire-upload-finish="delete pendingUploads[$event.detail.property]; if (Array.from($event.target.files).some(file => file.size >= imageLimitBytes || (file.type !== '' && !['image/png', 'image/jpeg'].includes(file.type)))) failedUploads[$event.detail.property] = true"
     x-on:livewire-upload-error="delete pendingUploads[$event.detail.property]; failedUploads[$event.detail.property] = true"
     x-on:livewire-upload-cancel="delete pendingUploads[$event.detail.property]; failedUploads[$event.detail.property] = true">
     @if ($this->personalizationOptions)
@@ -65,10 +65,16 @@
                                             <progress class="mt-1 block w-full" max="100" x-bind:value="progress" aria-label="Progreso de carga de la imagen"></progress>
                                         </div>
                                         <p x-cloak x-show="uploaded" class="mt-2 text-xs font-semibold text-green-700" role="status">✓ Imagen cargada</p>
+                                        @if (($images[$key] ?? null) instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile && in_array($images[$key]->getMimeType(), ['image/png', 'image/jpeg'], true) && $images[$key]->isPreviewable())
+                                            <figure class="mt-3" x-show="!tooLarge && !invalidType && !failed">
+                                                <img src="{{ $images[$key]->temporaryUrl() }}" alt="Vista previa de {{ $images[$key]->getClientOriginalName() }}" class="size-32 rounded-lg border border-ink/15 bg-white object-contain" />
+                                                <figcaption class="mt-1 break-all text-xs text-muted">{{ $images[$key]->getClientOriginalName() }}</figcaption>
+                                            </figure>
+                                        @endif
                                         <p x-cloak x-show="tooLarge" class="mt-2 text-xs text-red-700" role="alert">La imagen debe pesar menos de {{ \App\Support\ProductPersonalization::IMAGE_LIMIT_MB }} MB. Contacta con la tienda para enviarla por otro medio.</p>
                                         <p x-cloak x-show="invalidType && !tooLarge" class="mt-2 text-xs text-red-700" role="alert">La imagen debe ser un archivo PNG o JPG.</p>
                                         <p x-cloak x-show="failed && !tooLarge && !invalidType" class="mt-2 text-xs text-red-700" role="alert">No se ha podido cargar la imagen. Comprueba el archivo y vuelve a intentarlo.</p>
-                                        <button x-cloak x-show="!uploading && (uploaded || failed || tooLarge || invalidType)" type="button" class="mt-2 text-xs font-semibold text-accent"
+                                        <button x-cloak x-show="!uploading && (uploaded || failed || tooLarge || invalidType || Boolean($wire.images['{{ $key }}']))" type="button" class="mt-2 text-xs font-semibold text-accent"
                                             x-on:click="$wire.set('images.{{ $key }}', null); $refs.file.value = ''; uploaded = false; failed = false; tooLarge = false; invalidType = false; delete failedUploads['images.{{ $key }}']">Quitar imagen</button>
                                         <p class="mt-1 text-xs text-muted">Si pesa {{ \App\Support\ProductPersonalization::IMAGE_LIMIT_MB }} MB o más, envíanosla por otro medio tras contactar con la tienda.</p>
                                         @error('images.'.$key)<p x-show="!tooLarge && !invalidType && !failed" class="mt-1 text-xs text-red-700" role="alert">No se ha podido utilizar la imagen. Debe ser PNG o JPG y pesar menos de {{ \App\Support\ProductPersonalization::IMAGE_LIMIT_MB }} MB.</p>@enderror
