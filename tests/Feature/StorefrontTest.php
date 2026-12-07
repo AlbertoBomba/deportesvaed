@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Admin\ProductVariantsWidget;
+use App\Livewire\Admin\VariantProfit;
 use App\Livewire\CheckoutPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
@@ -13,12 +15,16 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Livewire;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\Components\OrderItemsTable;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\EditProduct;
+use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductPricing;
+use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductVariants;
+use Lunar\Admin\Filament\Resources\ProductVariantResource\Pages\ManageVariantPricing;
 use Lunar\Admin\Models\Staff;
 use Lunar\DataTypes\Price as PriceValue;
 use Lunar\DataTypes\ShippingOption;
@@ -332,6 +338,210 @@ class StorefrontTest extends TestCase
             ->call('save')->assertHasNoErrors();
 
         $this->assertTrue($variant->product->fresh()->attribute_data->get('personalizacion_espalda_nombre')->getValue());
+    }
+
+    public function test_purchase_cost_and_margins_are_saved_per_variant_for_all_euro_prices(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $otherVariant = ProductVariant::factory()->create([
+            'product_id' => $variant->product_id,
+            'tax_class_id' => $variant->tax_class_id,
+        ]);
+        Price::factory()->create([
+            'priceable_type' => $otherVariant->getMorphClass(),
+            'priceable_id' => $otherVariant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'price' => 10000,
+            'min_quantity' => 1,
+        ]);
+        $variant->basePrices()->first()->update(['price' => 10000]);
+        $group = CustomerGroup::factory()->create(['name' => 'Club']);
+        Price::factory()->create([
+            'priceable_type' => $variant->getMorphClass(),
+            'priceable_id' => $variant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'customer_group_id' => $group->id,
+            'price' => 8000,
+            'min_quantity' => 1,
+        ]);
+        Price::factory()->create([
+            'priceable_type' => $variant->getMorphClass(),
+            'priceable_id' => $variant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'customer_group_id' => null,
+            'price' => 5000,
+            'min_quantity' => 5,
+        ]);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        $profit = Livewire::test(VariantProfit::class, ['variantId' => $variant->id])
+            ->assertSee('No disponible')
+            ->set('purchaseCost', '60.00')
+            ->call('saveCost')->assertHasNoErrors()
+            ->assertSee('40,00 %')
+            ->assertSee('25,00 %')
+            ->assertSee('-20,00 %')
+            ->assertSee('Club');
+
+        $variant->basePrices()->first()->update(['price' => 12000]);
+        $profit->call('refreshPrices')->assertSee('50,00 %');
+
+        $this->assertDatabaseHas('variant_purchase_costs', ['variant_id' => $variant->id, 'cost' => 6000]);
+        Livewire::test(VariantProfit::class, ['variantId' => $otherVariant->id])->assertSee('No disponible');
+        $singleVariant = $this->variant('Single size');
+        Livewire::test(ManageProductPricing::class, ['record' => $singleVariant->product_id])->assertSee('Precio de compra y margen');
+        Livewire::test(ManageVariantPricing::class, ['record' => $variant->id])->assertSee('Precio de compra y margen');
+    }
+
+    public function test_purchase_cost_validation_and_zero_sale_price(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->basePrices()->first()->update(['price' => 0]);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+
+        Livewire::test(VariantProfit::class, ['variantId' => $variant->id])
+            ->set('purchaseCost', '-1')->call('saveCost')->assertHasErrors('purchaseCost')
+            ->set('purchaseCost', '1.999')->call('saveCost')->assertHasErrors('purchaseCost')
+            ->set('purchaseCost', '0')->call('saveCost')->assertHasNoErrors()
+            ->assertSee('No disponible');
+
+        $this->assertDatabaseHas('variant_purchase_costs', ['variant_id' => $variant->id, 'cost' => 0]);
+
+        Livewire::test(VariantProfit::class, ['variantId' => $variant->id])
+            ->set('purchaseCost', '')->call('saveCost')->assertHasNoErrors();
+        $this->assertDatabaseMissing('variant_purchase_costs', ['variant_id' => $variant->id]);
+    }
+
+    public function test_purchase_cost_is_not_accessible_without_staff_permission(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+
+        Livewire::test(VariantProfit::class, ['variantId' => $variant->id])->assertForbidden();
+
+        $this->actingAs(Staff::factory()->create(['admin' => false]), 'staff');
+        Livewire::test(VariantProfit::class, ['variantId' => $variant->id])->assertForbidden();
+    }
+
+    public function test_variant_table_saves_costs_and_shows_margin(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $option = ProductOption::factory()->create(['name' => ['en' => 'Talla']]);
+        $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => '4']]);
+        $variant->product->productOptions()->attach($option, ['position' => 1]);
+        $variant->values()->attach($value);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ManageProductVariants::class, ['record' => $variant->product_id])
+            ->assertSee('Compra sin IVA (€)')->assertSee('Margen');
+        Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
+            ->set('variants.0.price', '100.00')
+            ->set('variants.0.purchase_cost', '60.00')
+            ->assertSee('40,00 %')
+            ->callAction('saveVariants')->assertHasNoErrors();
+
+        $this->assertDatabaseHas('variant_purchase_costs', ['variant_id' => $variant->id, 'cost' => 6000]);
+        $this->assertSame(10000, $variant->fresh()->basePrices->first()->price->value);
+        Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product->fresh()])
+            ->assertSet('variants.0.purchase_cost', '60.00')->assertSee('40,00 %');
+    }
+
+    public function test_variant_table_saves_purchase_cost_for_new_sizes(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $option = ProductOption::factory()->create(['name' => ['en' => 'Talla']]);
+        $existing = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => '4']]);
+        ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => '5']]);
+        $variant->product->productOptions()->attach($option, ['position' => 1]);
+        $variant->values()->attach($existing);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
+            ->set('configuredOptions.0.option_values.1.enabled', true)
+            ->call('updateConfiguredOptions')
+            ->set('variants.0.purchase_cost', '12.00')
+            ->set('variants.1.purchase_cost', '15.00')
+            ->callAction('saveVariants')->assertHasNoErrors();
+
+        $newVariant = $variant->product->variants()->where('id', '!=', $variant->id)->firstOrFail();
+        $this->assertDatabaseHas('variant_purchase_costs', ['variant_id' => $variant->id, 'cost' => 1200]);
+        $this->assertDatabaseHas('variant_purchase_costs', ['variant_id' => $newVariant->id, 'cost' => 1500]);
+    }
+
+    public function test_variant_table_rejects_invalid_costs_without_changing_prices(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $option = ProductOption::factory()->create(['name' => ['en' => 'Talla']]);
+        $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => '4']]);
+        $variant->product->productOptions()->attach($option, ['position' => 1]);
+        $variant->values()->attach($value);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
+            ->set('variants.0.price', '100.00')
+            ->set('variants.0.purchase_cost', '-1')
+            ->callAction('saveVariants')->assertHasErrors(['variants.0.purchase_cost']);
+
+        $this->assertSame(2000, $variant->fresh()->basePrices->first()->price->value);
+        $this->assertDatabaseMissing('variant_purchase_costs', ['variant_id' => $variant->id]);
+    }
+
+    public function test_variant_table_does_not_update_another_products_variant(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $otherVariant = $this->variant('Another product');
+        $option = ProductOption::factory()->create(['name' => ['en' => 'Talla']]);
+        $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => '4']]);
+        $variant->product->productOptions()->attach($option, ['position' => 1]);
+        $variant->values()->attach($value);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
+            ->set('variants.0.variant_id', $otherVariant->id)
+            ->set('variants.0.purchase_cost', '60.00')
+            ->mountAction('saveVariants')->assertForbidden();
+
+        $this->assertDatabaseMissing('variant_purchase_costs', ['variant_id' => $otherVariant->id]);
+    }
+
+    public function test_variant_table_rolls_back_if_lunar_cannot_save_a_variant(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $option = ProductOption::factory()->create(['name' => ['en' => 'Talla']]);
+        $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => '4']]);
+        $variant->product->productOptions()->attach($option, ['position' => 1]);
+        $variant->values()->attach($value);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        $widget = Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
+            ->set('variants.0.sku', 'changed')
+            ->set('variants.0.purchase_cost', '60.00');
+        $variant->basePrices()->delete();
+        $transactionLevel = DB::transactionLevel();
+        $failure = null;
+        try {
+            $widget->callAction('saveVariants');
+        } catch (\Throwable $exception) {
+            $failure = $exception;
+        }
+
+        $this->assertInstanceOf(\ErrorException::class, $failure);
+        $this->assertSame($transactionLevel, DB::transactionLevel());
+        $this->assertNotSame('changed', $variant->fresh()->sku);
+        $this->assertDatabaseMissing('variant_purchase_costs', ['variant_id' => $variant->id]);
     }
 
     public function test_product_editor_preserves_translated_description_tables_after_saving(): void
