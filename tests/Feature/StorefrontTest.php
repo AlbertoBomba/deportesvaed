@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Admin\ProductVariantsWidget;
 use App\Livewire\Admin\VariantProfit;
 use App\Livewire\CheckoutPage;
+use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
 use App\Livewire\ProductPage;
@@ -144,12 +145,9 @@ class StorefrontTest extends TestCase
         $this->get(route('collection.view', $collection->defaultUrl->slug))->assertNotFound();
     }
 
-    public function test_home_categories_link_to_visible_collections_and_show_unavailable_ones_as_coming_soon(): void
+    public function test_home_categories_link_to_their_landings_even_without_visible_collections(): void
     {
         $this->prepareStorefront();
-        $football = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
-        $football->defaultUrl->update(['slug' => 'equipaciones-futbol']);
-        $personalization = Collection::factory()->create(['attribute_data' => ['name' => new Text('Personalización')]]);
         $padel = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
         $padel->channels()->updateExistingPivot(Channel::getDefault()->id, ['enabled' => false]);
 
@@ -160,10 +158,80 @@ class StorefrontTest extends TestCase
         $section = '//*[@id="home-categories-title"]/ancestor::section[1]';
 
         $this->assertSame(5, $xpath->query($section.'//h3')->length);
-        $this->assertSame(route('collection.view', 'equipaciones-futbol'), $xpath->query($section.'//a[.//h3[text()="Fútbol"]]')->item(0)->getAttribute('href'));
-        $this->assertSame(route('collection.view', $personalization->defaultUrl->slug), $xpath->query($section.'//a[.//h3[text()="Personalización"]]')->item(0)->getAttribute('href'));
-        $this->assertSame(3, $xpath->query($section.'//div[./div/div/h3 and .//span[normalize-space(.)="Próximamente"]]')->length);
-        $this->assertSame(0, $xpath->query($section.'//a[.//h3[text()="Pádel"]]')->length);
+        foreach (['Fútbol' => 'futbol', 'Pádel' => 'padel', 'Atletismo' => 'atletismo', 'Baloncesto' => 'baloncesto', 'Personalización' => 'personalizacion'] as $name => $slug) {
+            $this->assertSame(route('category.view', $slug), $xpath->query($section.'//a[.//h3[text()="'.$name.'"]]')->item(0)->getAttribute('href'));
+        }
+    }
+
+    public function test_category_landings_and_listings_only_show_their_own_products(): void
+    {
+        $this->prepareStorefront();
+        $categories = [
+            'futbol' => ['Fútbol', 'Balón exclusivo', 'Equipación y ropa de fútbol', 'Descubre nuestra selección de ropa y equipación de fútbol para entrenar y disfrutar de cada partido.'],
+            'padel' => ['Pádel', 'Pala exclusiva', 'Ropa y equipación de pádel', 'Descubre nuestra selección de ropa y equipación de pádel para moverte con libertad en cada punto.'],
+            'atletismo' => ['Atletismo', 'Zapatillas exclusivas', 'Ropa y equipación de atletismo', 'Descubre nuestra selección de ropa y equipación de atletismo para entrenar y avanzar a tu propio ritmo.'],
+        ];
+
+        foreach ($categories as $slug => [$name, $productName]) {
+            $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text($name)]]);
+            $collection->products()->attach($this->variant($productName)->product);
+            $categories[$slug][] = $collection;
+        }
+
+        $draft = $this->variant('Producto en borrador')->product;
+        $draft->update(['status' => 'draft']);
+        $categories['padel'][4]->products()->attach($draft);
+
+        foreach ($categories as $slug => [$name, $productName, $title, $description, $collection]) {
+            $landing = $this->get(route('category.view', $slug))
+                ->assertOk()
+                ->assertSee('<title>'.$title.' | '.config('app.name').'</title>', false)
+                ->assertSee('content="'.$description.'"', false)
+                ->assertSee($productName)
+                ->assertDontSee('Producto en borrador')
+                ->assertSee(route('collection.view', $collection->defaultUrl->slug));
+            $listing = $this->get(route('collection.view', $collection->defaultUrl->slug))
+                ->assertOk()->assertSee($productName);
+
+            foreach ($categories as $otherSlug => [, $otherProduct]) {
+                if ($otherSlug !== $slug) {
+                    $landing->assertDontSee($otherProduct);
+                    $listing->assertDontSee($otherProduct);
+                }
+            }
+        }
+    }
+
+    public function test_category_landing_does_not_expose_products_from_hidden_collections(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+        $collection->products()->attach($this->variant('Pala oculta')->product);
+        $collection->channels()->updateExistingPivot(Channel::getDefault()->id, ['enabled' => false]);
+
+        $this->get(route('category.view', 'padel'))
+            ->assertOk()
+            ->assertSee('Estamos preparando nuestra selección de Pádel.')
+            ->assertDontSee('Pala oculta')
+            ->assertDontSee(route('collection.view', $collection->defaultUrl->slug));
+        $this->get(route('category.view', 'desconocida'))->assertNotFound();
+    }
+
+    public function test_collection_pagination_stays_within_the_category(): void
+    {
+        $this->prepareStorefront();
+        $padel = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+        $football = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
+
+        for ($i = 1; $i <= 25; $i++) {
+            $padel->products()->attach($this->variant('Pala '.$i)->product);
+        }
+        $football->products()->attach($this->variant('Balón de otra categoría')->product);
+
+        Livewire::test(CollectionPage::class, ['slug' => $padel->defaultUrl->slug])
+            ->call('setPage', 2)
+            ->assertSee('Pala 25')
+            ->assertDontSee('Balón de otra categoría');
     }
 
     public function test_missing_catalog_urls_return_not_found(): void

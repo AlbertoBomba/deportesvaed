@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DesignQuoteController;
+use App\Livewire\CategoryLandingPage;
 use App\Livewire\CheckoutPage;
 use App\Livewire\CheckoutSuccessPage;
 use App\Livewire\CollectionPage;
@@ -10,6 +11,7 @@ use App\Livewire\SearchPage;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', Home::class)->name('home');
+Route::get('/categorias/{category}', CategoryLandingPage::class)->name('category.view');
 Route::get('/collections/{slug}', CollectionPage::class)->name('collection.view');
 Route::get('/products/{slug}', ProductPage::class)->name('product.view');
 Route::get('/search', SearchPage::class)->name('search.view');

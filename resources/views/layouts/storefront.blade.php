@@ -7,10 +7,10 @@
         name="viewport"
         content="width=device-width, initial-scale=1"
     >
-    <title>{{ config('app.name') }}</title>
+    <title>{{ $title ?? config('app.name') }}</title>
     <meta
         name="description"
-        content="Ropa y equipamiento deportivo para moverte a tu manera. Descubre la selección de {{ config('app.name') }}."
+        content="{{ $description ?? 'Ropa y equipamiento deportivo para moverte a tu manera. Descubre la selección de '.config('app.name').'.' }}"
     >
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 

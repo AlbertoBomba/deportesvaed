@@ -30,6 +30,8 @@ class CollectionPage extends Component
             'products' => StorefrontCatalog::products()
                 ->whereHas('collections', fn (Builder $query) => $query->whereKey($this->collection->id))
                 ->paginate(24),
-        ])->layout('layouts.storefront');
+        ])->layout('layouts.storefront')->title(
+            $this->collection->translateAttribute('name').' | '.config('app.name')
+        );
     }
 }
