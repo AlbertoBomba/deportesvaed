@@ -19,6 +19,9 @@ use Livewire\WithFileUploads;
 use Lunar\DataTypes\Price;
 use Lunar\Exceptions\Carts\CartException;
 use Lunar\Facades\CartSession;
+use Lunar\Facades\Taxes;
+use Lunar\Models\Cart;
+use Lunar\Models\CartLine;
 use Lunar\Models\Contracts\Currency;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductVariant;
@@ -323,6 +326,34 @@ class AddToCart extends Component
         return number_format($amount / 100, 2, ',', '.');
     }
 
+    public function getZonePriceLabelProperty(): ?string
+    {
+        $key = array_key_first($this->personalizationOptions);
+        if ($key === null) {
+            return null;
+        }
+
+        $prices = $this->availableVariants
+            ->map(fn (ProductVariant $variant) => $this->priceAmounts($variant, 1, [$key]))
+            ->filter()
+            ->sortBy('personalization')
+            ->values();
+
+        if ($prices->isEmpty()) {
+            return null;
+        }
+
+        $minimum = $prices->first();
+        $maximum = $prices->last();
+        $label = (new Price($minimum['personalization'], $minimum['currency']))->formatted();
+
+        if ($minimum['personalization'] !== $maximum['personalization']) {
+            $label .= '–'.(new Price($maximum['personalization'], $maximum['currency']))->formatted();
+        }
+
+        return $label;
+    }
+
     public function getPersonalizedUnitPriceProperty(): ?Price
     {
         $quantity = filter_var($this->quantity, FILTER_VALIDATE_INT);
@@ -349,14 +380,29 @@ class AddToCart extends Component
             }
 
             $variants = $this->availableVariants->keyBy('id');
+            $hasUploadedImage = collect($this->selection)->contains(
+                fn ($key): bool => is_string($key)
+                    && (ProductPersonalization::OPTIONS[$key]['kind'] ?? null) === 'image'
+                    && ! empty($this->images[$key])
+            );
             $items = [];
-            foreach ($this->garments as $garment) {
+            foreach ($this->garments as $index => $garment) {
                 $variantId = is_array($garment) ? ($garment['variant'] ?? null) : null;
                 $variant = is_int($variantId) || is_string($variantId) ? $variants->get($variantId) : null;
                 if (! $variant) {
                     return null;
                 }
-                $items[] = ['variant' => $variant, 'quantity' => 1];
+                $name = $garment['name'] ?? '';
+                $key = serialize([
+                    $variant->id,
+                    in_array('back_name', $this->selection, true) && is_string($name) ? trim($name) : null,
+                    in_array('back_number', $this->selection, true) ? ($garment['number'] ?? null) : null,
+                    $hasUploadedImage ? $index : null,
+                ]);
+                if (! isset($items[$key])) {
+                    $items[$key] = ['variant' => $variant, 'quantity' => 0];
+                }
+                $items[$key]['quantity']++;
             }
         } else {
             $quantity = filter_var($this->quantity, FILTER_VALIDATE_INT);
@@ -385,8 +431,8 @@ class AddToCart extends Component
             }
             $currency = $price['currency'];
             $count += $quantity;
-            $base += $price['base'] * $quantity;
-            $personalization += $price['personalization'] * $quantity;
+            $base += $price['base'];
+            $personalization += $price['personalization'];
         }
 
         return [
@@ -417,38 +463,58 @@ class AddToCart extends Component
 
     private function priceWithPersonalization(ProductVariant $variant, int $quantity): ?Price
     {
-        $selection = array_filter($this->selection, fn ($key): bool => is_string($key) && isset($this->personalizationOptions[$key]));
-        if (! $selection) {
-            return null;
-        }
-
         $price = $this->priceAmounts($variant, $quantity);
         if (! $price) {
             return null;
         }
 
-        return new Price($price['base'] + $price['personalization'], $price['currency']);
+        return new Price((int) round(($price['base'] + $price['personalization']) / $quantity), $price['currency']);
     }
 
     /**
      * @return array{base: int, personalization: int, currency: Currency}|null
      */
-    private function priceAmounts(ProductVariant $variant, int $quantity): ?array
+    private function priceAmounts(ProductVariant $variant, int $quantity, ?array $selection = null): ?array
     {
         $matched = StorefrontCatalog::price($variant, $quantity);
         if (! $matched) {
             return null;
         }
 
-        $price = $matched->priceExTax();
-        $selection = array_filter($this->selection, fn ($key): bool => is_string($key) && isset($this->personalizationOptions[$key]));
+        $price = $matched->price;
+        $selection = array_filter($selection ?? $this->selection, fn ($key): bool => is_string($key) && isset($this->personalizationOptions[$key]));
         if ($selection && ($price->currency->code !== 'EUR' || prices_inc_tax())) {
             return null;
         }
 
+        $base = (int) round($price->value / $variant->getUnitQuantity()) * $quantity;
+        $personalization = ProductPersonalization::price(array_fill_keys($selection, []), $price->currency->factor) * $quantity;
+
+        if (! prices_inc_tax()) {
+            $cart = CartSession::current(calculate: false);
+            if (! $cart) {
+                $cart = new Cart;
+                $cart->setRelation('currency', $price->currency);
+            }
+            $line = new CartLine(['quantity' => $quantity]);
+            $line->setRelation('cart', $cart);
+            $line->setRelation('purchasable', $variant);
+
+            $taxes = Taxes::setShippingAddress($cart->shippingAddress)
+                ->setBillingAddress($cart->billingAddress)
+                ->setCurrency($price->currency)
+                ->setPurchasable($variant)
+                ->setCartLine($line)
+                ->setTaxZone($cart->taxZone);
+            $baseTax = $taxes->getBreakdown($base)->amounts->sum('price.value');
+            $totalTax = $taxes->getBreakdown($base + $personalization)->amounts->sum('price.value');
+            $base += $baseTax;
+            $personalization += $totalTax - $baseTax;
+        }
+
         return [
-            'base' => (int) round($price->value / $variant->getUnitQuantity()),
-            'personalization' => ProductPersonalization::price(array_fill_keys($selection, []), $price->currency->factor),
+            'base' => $base,
+            'personalization' => $personalization,
             'currency' => $price->currency,
         ];
     }

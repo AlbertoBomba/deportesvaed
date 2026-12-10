@@ -84,7 +84,9 @@
                     <div class="rounded-xl border border-ink/15 p-3">
                         <div class="flex items-center justify-between gap-3">
                             <p class="text-sm font-bold">{{ $zone }}</p>
-                            <span class="rounded-full bg-ink/5 px-2 py-0.5 text-xs font-semibold">+{{ \App\Support\ProductPersonalization::ZONE_PRICE_EUR }} €</span>
+                            @if ($this->zonePriceLabel)
+                                <span class="rounded-full bg-ink/5 px-2 py-0.5 text-xs font-semibold">+{{ $this->zonePriceLabel }} / prenda · IVA incluido</span>
+                            @endif
                         </div>
                         <div class="mt-2 flex flex-wrap gap-2">
                             @foreach ($options as $key => $option)
@@ -167,7 +169,7 @@
                             <span class="font-bold">Prenda {{ $index + 1 }}</span>
                             <span class="flex items-center gap-3">
                                 @if ($this->garmentPersonalizedPrices[$index] ?? null)
-                                    <span class="font-semibold">{{ $this->garmentPersonalizedPrices[$index]->formatted() }} <span class="font-normal text-muted">sin IVA</span></span>
+                                    <span class="font-semibold">{{ $this->garmentPersonalizedPrices[$index]->formatted() }} <span class="font-normal text-muted">IVA incluido</span></span>
                                 @endif
                                 <button type="button" class="font-semibold text-accent" wire:click="removeGarment({{ $index }})" aria-label="Eliminar prenda {{ $index + 1 }}">Eliminar</button>
                             </span>
@@ -244,11 +246,11 @@
                             <p class="text-xs text-muted">{{ $summary['quantity'] }} {{ $summary['quantity'] === 1 ? 'unidad' : 'unidades' }}</p>
                         </div>
                         <dl class="mt-3 space-y-1 text-sm">
-                            <div class="flex justify-between gap-4"><dt class="text-muted">Precio web sin IVA</dt><dd>{{ $summary['base']->formatted() }}</dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-muted">Personalización sin IVA</dt><dd>{{ $summary['personalization']->formatted() }}</dd></div>
-                            <div class="flex justify-between gap-4 border-t border-ink/15 pt-2 text-base"><dt class="font-bold">Total prendas sin IVA</dt><dd class="font-bold">{{ $summary['total']->formatted() }}</dd></div>
+                            <div class="flex justify-between gap-4"><dt class="text-muted">Precio web con IVA</dt><dd>{{ $summary['base']->formatted() }}</dd></div>
+                            <div class="flex justify-between gap-4"><dt class="text-muted">Personalización con IVA</dt><dd>{{ $summary['personalization']->formatted() }}</dd></div>
+                            <div class="flex justify-between gap-4 border-t border-ink/15 pt-2 text-base"><dt class="font-bold">Total prendas con IVA</dt><dd class="font-bold">{{ $summary['total']->formatted() }}</dd></div>
                         </dl>
-                        <p class="mt-2 text-xs text-muted">Antes de descuentos.</p>
+                        <p class="mt-2 text-xs text-muted">Antes de descuentos y gastos de envío. El importe puede variar según el carrito y la dirección de entrega.</p>
                     @elseif ($this->personalizationOptions && ! $garments)
                         <p class="text-sm font-bold">Tu selección</p>
                         <p class="mt-1 text-xs text-muted">Añade una prenda para calcular el importe.</p>

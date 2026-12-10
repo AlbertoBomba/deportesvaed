@@ -284,9 +284,105 @@ class StorefrontTest extends TestCase
             ->assertSee('Añade una prenda para calcular el importe.')
             ->call('addGarment')->call('addGarment')
             ->set('acceptsNoReturns', true)->set('selection', ['front_crest', 'front_sponsor'])
-            ->assertSee(['2 unidades', 'Precio web sin IVA', '€40.00', 'Personalización sin IVA', '€4.00', 'Total prendas sin IVA', '€44.00'])
+            ->assertSee(['2 unidades', 'Precio web con IVA', '€40.00', 'Personalización con IVA', '€4.00', 'Total prendas con IVA', '€44.00'])
             ->set('garments.0.variant', 999999)
             ->assertSee('No se puede calcular el importe. Revisa las tallas y cantidades o contacta con la tienda.');
+    }
+
+    public function test_selection_prices_include_the_cart_tax_zone_for_each_personalized_garment(): void
+    {
+        $this->prepareStorefront();
+        $zone = TaxZone::factory()->create(['default' => false]);
+        $rate = TaxRate::factory()->create(['tax_zone_id' => $zone->id]);
+        TaxRateAmount::factory()->create(['tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => 10]);
+        CartSession::manager()->setTaxZone($zone);
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name', 'front_crest']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertSee('€22.00')
+            ->assertSee('+€2.20 / prenda')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'front_crest'])
+            ->call('addGarment')
+            ->set('garments.0.name', 'ANA')->set('garments.1.name', 'LUIS')
+            ->assertSee(['2 unidades', 'Precio web con IVA', '€44.00', 'Personalización con IVA', '€8.80', 'Total prendas con IVA', '€52.80', '€26.40', 'IVA incluido'])
+            ->assertDontSee('sin IVA')
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(5280, CartSession::current()->total->value);
+    }
+
+    public function test_selection_summary_rounds_tax_for_the_full_cart_line(): void
+    {
+        $this->prepareStorefront();
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create(['tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => 21]);
+        $variant = $this->variant();
+        $variant->prices()->update(['price' => 101]);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('quantity', 3)
+            ->assertSee('€3.67')
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(367, CartSession::current()->total->value);
+    }
+
+    public function test_selection_summary_rounds_tax_for_identical_personalized_garments_together(): void
+    {
+        $this->prepareStorefront();
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create(['tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => 21]);
+        $variant = $this->variant();
+        $variant->prices()->update(['price' => 102]);
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])
+            ->call('addGarment')
+            ->set('garments.0.name', 'ANA')->set('garments.1.name', 'ANA')
+            ->assertSee('€7.31')
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(731, CartSession::current()->total->value);
+    }
+
+    public function test_identical_personalized_garments_use_the_cart_quantity_price(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        Price::factory()->create([
+            'priceable_type' => $variant->getMorphClass(),
+            'priceable_id' => $variant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'price' => 1500,
+            'min_quantity' => 2,
+        ]);
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name'])
+            ->call('addGarment')
+            ->set('garments.0.name', 'ANA')->set('garments.1.name', 'ANA')
+            ->assertSee(['€30.00', '€4.00', '€34.00'])
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(3400, CartSession::current()->total->value);
+    }
+
+    public function test_selection_summary_does_not_add_tax_twice_to_tax_inclusive_prices(): void
+    {
+        $this->prepareStorefront();
+        config(['lunar.pricing.stored_inclusive_of_tax' => true]);
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create(['tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => 21]);
+        $variant = $this->variant();
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertSee(['Precio web con IVA', '€20.00', 'Total prendas con IVA'])
+            ->call('addToCart')->assertHasNoErrors();
+
+        $this->assertSame(2000, CartSession::current()->total->value);
     }
 
     public function test_selection_summary_uses_the_price_for_the_selected_quantity(): void
@@ -609,7 +705,7 @@ class StorefrontTest extends TestCase
             ->assertSee('value="back_name" wire:model.live="selection"', false)
             ->set('acceptsNoReturns', true)->set('selection', ['front_crest', 'front_sponsor'])
             ->call('startGarmentList')
-            ->assertSee('+2 €')
+            ->assertSee('+€2.00 / prenda')
             ->assertSee('€22.00')
             ->assertSee('wire:model="images.front_crest"', false)
             ->assertSee('wire:model="images.front_sponsor"', false)
@@ -663,6 +759,38 @@ class StorefrontTest extends TestCase
             ->assertSee('artículo 103.c');
     }
 
+    public function test_configured_personalization_price_is_used_in_the_selection_and_cart(): void
+    {
+        $this->prepareStorefront();
+        config(['personalization.zone_price_cents' => 250]);
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create(['tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => 21]);
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name', 'back_number', 'front_crest']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->assertSee('+€3.03 / prenda')
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'back_number', 'front_crest'])
+            ->set('garments.0.name', 'ANA')->set('garments.0.number', '07')
+            ->assertSee(['€24.20', '€6.05', '€30.25'])
+            ->call('addToCart')->assertHasNoErrors();
+
+        $cart = CartSession::current();
+        $this->assertSame(2500, $cart->subTotal->value);
+        $this->assertSame(3025, $cart->total->value);
+        Livewire::test(CheckoutPage::class)->assertSee('Recargo de personalización: €5.00 por prenda');
+    }
+
+    public function test_personalization_price_rejects_negative_configuration(): void
+    {
+        config(['personalization.zone_price_cents' => -1]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('El precio de personalización por zona no puede ser negativo.');
+
+        ProductPersonalization::price(['back_name' => []], 100);
+    }
+
     public function test_personalization_costs_once_per_zone_per_item_and_is_saved_in_order(): void
     {
         $this->prepareStorefront();
@@ -678,6 +806,7 @@ class StorefrontTest extends TestCase
             ->call('startGarmentList')->call('addGarment')
             ->set('garments.0.name', 'GARCÍA')->set('garments.1.name', 'GARCÍA')
             ->set('garments.0.number', '07')->set('garments.1.number', '07')
+            ->assertSee(['+€2.42 / prenda', '€31.46', '€48.40', '€14.52', '€62.92'])
             ->set('images.front_crest', UploadedFile::fake()->image('crest.png'))
             ->set('personalizationNotes', 'Consultar diseño adicional')
             ->call('addToCart')->assertHasNoErrors();
@@ -777,7 +906,7 @@ class StorefrontTest extends TestCase
             ->set('garments.2.name', 'MARIA')->set('garments.2.number', '3')
             ->assertSee('€24.00')
             ->assertSee('€34.00')
-            ->assertSee(['3 unidades', 'Precio web sin IVA', '€70.00', 'Personalización sin IVA', '€12.00', 'Total prendas sin IVA', '€82.00'])
+            ->assertSee(['3 unidades', 'Precio web con IVA', '€70.00', 'Personalización con IVA', '€12.00', 'Total prendas con IVA', '€82.00'])
             ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
 
         $cart = CartSession::current();

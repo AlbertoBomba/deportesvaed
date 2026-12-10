@@ -6,7 +6,9 @@ use App\Pipelines\AddPersonalizationPrice;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 use Lunar\Models\Cart;
 use Lunar\Models\CartLine;
 use Lunar\Models\OrderLine;
@@ -25,8 +27,6 @@ class ProductPersonalization
         'right_sleeve' => ['handle' => 'personalizacion_manga_derecha', 'label' => 'Manga derecha', 'zone' => 'Manga derecha', 'kind' => 'contact'],
         'left_sleeve' => ['handle' => 'personalizacion_manga_izquierda', 'label' => 'Manga izquierda', 'zone' => 'Manga izquierda', 'kind' => 'contact'],
     ];
-
-    public const ZONE_PRICE_EUR = 2;
 
     public const IMAGE_LIMIT_MB = 12;
 
@@ -61,6 +61,11 @@ class ProductPersonalization
 
     public static function price(array $selection, int $currencyFactor): int
     {
+        $zonePriceCents = Config::integer('personalization.zone_price_cents');
+        if ($zonePriceCents < 0) {
+            throw new InvalidArgumentException('El precio de personalización por zona no puede ser negativo.');
+        }
+
         $zones = [];
 
         foreach (array_keys($selection) as $key) {
@@ -69,7 +74,7 @@ class ProductPersonalization
             }
         }
 
-        return count($zones) * self::ZONE_PRICE_EUR * $currencyFactor;
+        return count($zones) * intdiv($zonePriceCents * $currencyFactor + 50, 100);
     }
 
     public static function summary(array $personalization): array
