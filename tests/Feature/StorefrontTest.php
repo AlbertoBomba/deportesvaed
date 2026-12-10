@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Admin\ProductVariantsWidget;
 use App\Livewire\Admin\VariantProfit;
+use App\Livewire\CategoryLandingPage;
 use App\Livewire\CheckoutPage;
 use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
@@ -38,6 +39,7 @@ use Lunar\FieldTypes\Toggle;
 use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Attribute;
 use Lunar\Models\AttributeGroup;
+use Lunar\Models\Brand;
 use Lunar\Models\Cart;
 use Lunar\Models\Channel;
 use Lunar\Models\Collection;
@@ -215,6 +217,139 @@ class StorefrontTest extends TestCase
             ->assertDontSee('Pala oculta')
             ->assertDontSee(route('collection.view', $collection->defaultUrl->slug));
         $this->get(route('category.view', 'desconocida'))->assertNotFound();
+    }
+
+    public function test_category_landing_filters_by_brand_and_price_and_sorts_products(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+        $cheaper = $this->variant('Pala economica');
+        $moreExpensive = $this->variant('Pala premium');
+        $brand = Brand::factory()->create(['name' => 'Marca de pádel']);
+        $cheaper->product->update(['brand_id' => $brand->id]);
+        $cheaper->prices()->update(['price' => 1000]);
+        $moreExpensive->prices()->update(['price' => 3000]);
+        $collection->products()->attach([$cheaper->product_id, $moreExpensive->product_id]);
+
+        Livewire::test(CategoryLandingPage::class, ['category' => 'padel'])
+            ->set('sort', 'price_asc')
+            ->assertSeeInOrder(['Pala economica', 'Pala premium'])
+            ->set('sort', 'price_desc')
+            ->assertSeeInOrder(['Pala premium', 'Pala economica'])
+            ->set('sort', 'name_asc')
+            ->assertSeeInOrder(['Pala economica', 'Pala premium'])
+            ->set('sort', 'name_desc')
+            ->assertSeeInOrder(['Pala premium', 'Pala economica'])
+            ->set('brand', (string) $brand->id)
+            ->assertSee('Pala economica')
+            ->assertDontSee('Pala premium')
+            ->set('brand', '')
+            ->set('minPrice', '20')
+            ->assertSee('Pala premium')
+            ->assertDontSee('Pala economica')
+            ->assertSee('1 producto')
+            ->set('minPrice', '')
+            ->set('maxPrice', '15')
+            ->assertSee('Pala economica')
+            ->assertDontSee('Pala premium');
+    }
+
+    public function test_category_price_sort_uses_one_lowest_price_for_products_with_multiple_variants(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+        $first = $this->variant('Pala con variantes');
+        $second = $this->variant('Pala intermedia');
+        $first->prices()->update(['price' => 3000]);
+        $second->prices()->update(['price' => 2000]);
+        $extraVariant = ProductVariant::factory()->create([
+            'product_id' => $first->product_id,
+            'tax_class_id' => TaxClass::getDefault()->id,
+        ]);
+        Price::factory()->create([
+            'priceable_type' => $extraVariant->getMorphClass(),
+            'priceable_id' => $extraVariant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'price' => 1000,
+            'min_quantity' => 1,
+        ]);
+        $collection->products()->attach([$first->product_id, $second->product_id]);
+        $sortQueries = [];
+        DB::listen(function ($event) use (&$sortQueries): void {
+            if (str_contains($event->sql, 'COALESCE((')) {
+                $sortQueries[] = $event->sql;
+            }
+        });
+
+        Livewire::test(CategoryLandingPage::class, ['category' => 'padel'])
+            ->set('sort', 'price_asc')
+            ->assertSeeInOrder(['Pala con variantes', 'Pala intermedia'])
+            ->set('sort', 'price_desc')
+            ->assertSeeInOrder(['Pala intermedia', 'Pala con variantes']);
+
+        $this->assertCount(2, $sortQueries);
+        foreach ($sortQueries as $sortQuery) {
+            $this->assertMatchesRegularExpression('/\blimit\s+1\s*\)/i', $sortQuery);
+        }
+    }
+
+    public function test_category_landing_filters_by_variant_options_stock_offers_and_personalization(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+        $personalized = $this->variant('Camiseta personalizada');
+        $unavailable = $this->variant('Camiseta agotada');
+        $unavailable->update(['stock' => 0]);
+        $unavailable->prices()->update(['compare_price' => 1000]);
+        $personalized->prices()->update(['price' => 2000, 'compare_price' => 3000]);
+        $attributes = $personalized->product->attribute_data->all();
+        $attributes['personalizacion_espalda_nombre'] = new Toggle(true);
+        $personalized->product->update(['attribute_data' => $attributes]);
+
+        $size = ProductOption::factory()->create([
+            'handle' => 'size',
+            'name' => ['en' => 'Talla'],
+            'label' => ['en' => 'Talla'],
+        ]);
+        $sizeValue = ProductOptionValue::factory()->create([
+            'product_option_id' => $size->id,
+            'name' => ['en' => 'M'],
+        ]);
+        $personalized->values()->attach($sizeValue);
+        $collection->products()->attach([$personalized->product_id, $unavailable->product_id]);
+
+        $component = Livewire::test(CategoryLandingPage::class, ['category' => 'padel'])
+            ->set('optionFilters.'.$size->id, (string) $sizeValue->id)
+            ->assertSee('Camiseta personalizada')
+            ->assertDontSee('Camiseta agotada')
+            ->set('optionFilters.'.$size->id, '')
+            ->set('offersOnly', true)
+            ->assertSee('Camiseta personalizada')
+            ->assertDontSee('Camiseta agotada')
+            ->set('offersOnly', false)
+            ->set('availableOnly', true)
+            ->assertSee('Camiseta personalizada')
+            ->assertDontSee('Camiseta agotada')
+            ->set('personalizableOnly', true)
+            ->assertSee('Camiseta personalizada')
+            ->assertDontSee('Camiseta agotada');
+    }
+
+    public function test_category_landing_paginates_all_products_instead_of_limiting_the_selection(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+
+        for ($number = 1; $number <= 13; $number++) {
+            $name = $number === 1 ? 'Pala primera' : 'Pala número '.$number;
+            $collection->products()->attach($this->variant($name)->product);
+        }
+
+        Livewire::test(CategoryLandingPage::class, ['category' => 'padel'])
+            ->assertSee('13 productos')
+            ->assertDontSee('Pala primera')
+            ->call('setPage', 2)
+            ->assertSee('Pala primera');
     }
 
     public function test_collection_pagination_stays_within_the_category(): void
