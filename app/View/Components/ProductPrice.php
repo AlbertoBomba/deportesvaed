@@ -13,19 +13,43 @@ class ProductPrice extends Component
 {
     public ?Price $price = null;
 
+    public ?Price $minPrice = null;
+
+    public ?Price $maxPrice = null;
+
+    public bool $hasRange = false;
+
     public ?ProductVariant $variant = null;
 
     /**
      * Create a new component instance.
-     *
-     * @return void
      */
     public function __construct(?Product $product = null, ?ProductVariant $variant = null)
     {
+        $this->variant = $variant;
         $purchasable = $variant ?? $product?->variants->first();
 
         if ($purchasable) {
             $this->price = StorefrontCatalog::price($purchasable);
+        }
+
+        // Si le pasamos un $product (por ejemplo, en el catálogo o antes de elegir variante)
+        // revisamos si sus variantes tienen precios distintos entre sí
+        if ($product && $product->variants->count() > 1) {
+            $prices = $product->variants
+                ->map(fn ($v) => StorefrontCatalog::price($v))
+                ->filter();
+
+            if ($prices->count() > 1) {
+                $min = $prices->sortBy('price.value')->first();
+                $max = $prices->sortByDesc('price.value')->first();
+
+                if ($min && $max && $min->price->value !== $max->price->value) {
+                    $this->minPrice = $min;
+                    $this->maxPrice = $max;
+                    $this->hasRange = true;
+                }
+            }
         }
     }
 
