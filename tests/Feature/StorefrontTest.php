@@ -11,6 +11,8 @@ use App\Livewire\ProductPage;
 use App\Pipelines\AddPersonalizationPrice;
 use App\Support\ProductPersonalization;
 use Database\Seeders\ProductPersonalizationSeeder;
+use DOMDocument;
+use DOMXPath;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -140,6 +142,28 @@ class StorefrontTest extends TestCase
 
         $collection->channels()->updateExistingPivot(Channel::getDefault()->id, ['enabled' => false]);
         $this->get(route('collection.view', $collection->defaultUrl->slug))->assertNotFound();
+    }
+
+    public function test_home_categories_link_to_visible_collections_and_show_unavailable_ones_as_coming_soon(): void
+    {
+        $this->prepareStorefront();
+        $football = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
+        $football->defaultUrl->update(['slug' => 'equipaciones-futbol']);
+        $personalization = Collection::factory()->create(['attribute_data' => ['name' => new Text('Personalización')]]);
+        $padel = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
+        $padel->channels()->updateExistingPivot(Channel::getDefault()->id, ['enabled' => false]);
+
+        $response = $this->get('/')->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $section = '//*[@id="home-categories-title"]/ancestor::section[1]';
+
+        $this->assertSame(5, $xpath->query($section.'//h3')->length);
+        $this->assertSame(route('collection.view', 'equipaciones-futbol'), $xpath->query($section.'//a[.//h3[text()="Fútbol"]]')->item(0)->getAttribute('href'));
+        $this->assertSame(route('collection.view', $personalization->defaultUrl->slug), $xpath->query($section.'//a[.//h3[text()="Personalización"]]')->item(0)->getAttribute('href'));
+        $this->assertSame(3, $xpath->query($section.'//div[./div/div/h3 and .//span[normalize-space(.)="Próximamente"]]')->length);
+        $this->assertSame(0, $xpath->query($section.'//a[.//h3[text()="Pádel"]]')->length);
     }
 
     public function test_missing_catalog_urls_return_not_found(): void
