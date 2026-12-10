@@ -186,7 +186,7 @@
                             @if (in_array('back_name', $selection, true))
                                 <div>
                                     <label class="block text-xs text-muted" for="garment-name-{{ $index }}">Nombre</label>
-                                    <input id="garment-name-{{ $index }}" type="text" maxlength="50" placeholder="Ej. GARCÍA" wire:model="garments.{{ $index }}.name"
+                                    <input id="garment-name-{{ $index }}" type="text" maxlength="13" placeholder="Ej. GARCÍA Máx. 13 caracteres" wire:model="garments.{{ $index }}.name"
                                         @if ($errors->has('garments.'.$index.'.name')) aria-invalid="true" @endif
                                         @class(['mt-1 w-full rounded-lg border p-2 text-sm uppercase', 'border-ink/20' => ! $errors->has('garments.'.$index.'.name'), $invalid => $errors->has('garments.'.$index.'.name')]) />
                                 </div>
@@ -194,7 +194,8 @@
                             @if (in_array('back_number', $selection, true))
                                 <div>
                                     <label class="block text-xs text-muted" for="garment-number-{{ $index }}">Dorsal</label>
-                                    <input id="garment-number-{{ $index }}" type="text" inputmode="numeric" maxlength="10" placeholder="10" wire:model="garments.{{ $index }}.number"
+                                    <input id="garment-number-{{ $index }}" type="text" inputmode="numeric" maxlength="2" placeholder="10" wire:model="garments.{{ $index }}.number"
+                                        x-on:input.capture="$el.value = $el.value.replace(/[^0-9]/g, '')"
                                         @if ($errors->has('garments.'.$index.'.number')) aria-invalid="true" @endif
                                         @class(['mt-1 w-full rounded-lg border p-2 text-sm', 'border-ink/20' => ! $errors->has('garments.'.$index.'.number'), $invalid => $errors->has('garments.'.$index.'.number')]) />
                                 </div>

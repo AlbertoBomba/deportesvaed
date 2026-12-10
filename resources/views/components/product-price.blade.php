@@ -18,13 +18,13 @@
         @endphp
 
         <span class="inline-flex flex-wrap items-baseline gap-2">
+
             <span>
                 {{ $priceInc->formatted() }}
             </span>
-
             @if ($compareInc && $compareInc->value > $priceInc->value)
                 <span class="text-sm font-normal text-muted line-through">
-                    {{ $compareInc->formatted() }}
+                    Antes: {{ $compareInc->formatted() }}
                 </span>
                 <span class="text-sm font-normal text-emerald-600">
                     ({{ number_format($compareInc->decimal - $priceInc->decimal, 2, ',', '.') }} € de ahorro)

@@ -929,6 +929,33 @@ class StorefrontTest extends TestCase
         $this->assertSame('07', data_get($line->meta, 'personalization.options.back_number.value'));
     }
 
+    public function test_personalization_limits_name_and_number_length(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $this->enablePersonalization($variant, ['back_name', 'back_number']);
+
+        $component = Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'back_number'])
+            ->assertSee('type="text" maxlength="13" placeholder="Ej. GARCÍA"', false)
+            ->assertSee('inputmode="numeric" maxlength="2"', false)
+            ->set('garments.0.name', 'ABCDEFGHIJKLMN')->set('garments.0.number', '123')
+            ->call('addToCart')
+            ->assertHasErrors(['garments.0.name' => 'max', 'garments.0.number' => 'max'])
+            ->assertSee('El nombre no puede superar 13 caracteres.')
+            ->assertSee('El dorsal no puede superar 2 cifras.')
+            ->assertNotDispatched('add-to-cart');
+
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+
+        $component->set('garments.0.name', 'ABCDEFGHIJKLM')->set('garments.0.number', '07')
+            ->call('addToCart')->assertHasNoErrors()->assertDispatched('add-to-cart');
+
+        $line = CartSession::current()->lines->sole();
+        $this->assertSame('ABCDEFGHIJKLM', data_get($line->meta, 'personalization.options.back_name.value'));
+        $this->assertSame('07', data_get($line->meta, 'personalization.options.back_number.value'));
+    }
+
     public function test_personalization_rejects_disabled_options_and_invalid_files(): void
     {
         $this->prepareStorefront();
