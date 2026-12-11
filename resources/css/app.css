@@ -96,6 +96,40 @@
     display: none !important;
 }
 
+.sports-marquee-track {
+    display: flex;
+    width: max-content;
+    animation: sports-marquee 55s linear infinite;
+}
+
+.sports-marquee-group {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2.5rem;
+    padding-right: 2.5rem;
+}
+
+.sports-marquee-item {
+    white-space: nowrap;
+}
+
+@keyframes sports-marquee {
+    from {
+        transform: translateX(0);
+    }
+
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sports-marquee-track {
+        animation-duration: 120s;
+    }
+}
+
 .no-spinner {
     appearance: textfield;
 }

@@ -1,7 +1,47 @@
 <header class="relative z-40 border-b border-ink/10 bg-paper" x-data="{ mobileMenu: false }" x-on:keydown.escape.window="mobileMenu = false">
-    <div class="bg-ink px-5 py-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.18em] text-white sm:text-[11px]">
-        Tu ritmo. Tu deporte. Tu próxima versión.
+    <div class="sports-marquee bg-ink overflow-hidden py-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white sm:text-[11px]" aria-label="Deportes disponibles">
+        <div class="sports-marquee-track">
+            @foreach ([0, 1] as $copy)
+                <div class="sports-marquee-group" @if ($copy === 1) aria-hidden="true" @endif>
+                    @foreach ([
+                        'Fútbol',
+                        'Fútbol sala',
+                        'Baloncesto',
+                        'Balonmano',
+                        'Béisbol',
+                        'Rítmica',
+                        'Hockey y Floorball',
+                        'Rugby y Fútbol americano',
+                        'Juegos de playa',
+                        'Juegos alternativos',
+                        'Voleibol',
+                        'Waterpolo',
+                        'Atletismo',
+                        'Natación',
+                        'Boxeo y Contacto',
+                        'Aerobic y fitness',
+                        'Crossfit',
+                        'Dianas y Dardos',
+                        'Badminton',
+                        'Tenis de mesa',
+                        'Tenis',
+                        'Pádel',
+                        'Frontón',
+                        'Pickleball',
+                        'Tenis playa',
+                        'Shuttleball',
+                        'Orientación',
+                        'Camping',
+                        'Bastones',
+                        'Slackline',
+                    ] as $sport)
+                        <span class="sports-marquee-item"><span aria-hidden="true">›</span> {{ $sport }}</span>
+                    @endforeach
+                </div>
+            @endforeach
+        </div>
     </div>
+
     <div class="store-container flex min-h-22 flex-wrap items-center justify-between gap-5 py-5">
         <a class="shrink-0" href="{{ route('home') }}" wire:navigate aria-label="{{ config('app.name') }} — Inicio">
             <x-brand.logo />
