@@ -8,6 +8,8 @@
         content="width=device-width, initial-scale=1"
     >
     <title>Finalizar compra - {{ config('app.name') }}</title>
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="canonical" href="{{ url('/checkout') }}">
     <meta
         name="description"
         content="Revisa tu equipación y completa tu pedido en {{ config('app.name') }}."

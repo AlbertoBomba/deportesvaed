@@ -119,6 +119,41 @@ class ProductPage extends Component
     {
         abort_unless(StorefrontCatalog::products()->whereKey($this->product->id)->exists(), 404);
 
-        return view('livewire.product-page')->layout('layouts.storefront');
+        $name = $this->product->translateAttribute('name');
+        $description = trim(preg_replace('/\s+/', ' ', strip_tags($this->description))) ?: 'Compra '.$name.' y encuentra equipación deportiva en '.config('app.name').'.';
+        $image = $this->image?->getAvailableUrl(['large', 'medium']);
+        $price = $this->variant ? StorefrontCatalog::price($this->variant) : null;
+        $jsonLd = [
+            '@context' => 'https://schema.org',
+            '@type' => 'Product',
+            'name' => $name,
+            'description' => $description,
+            'sku' => $this->variant?->sku,
+            'url' => route('product.view', $this->product->defaultUrl->slug),
+        ];
+
+        if ($image) {
+            $jsonLd['image'] = $image;
+        }
+
+        if ($price) {
+            $jsonLd['offers'] = [
+                '@type' => 'Offer',
+                'url' => route('product.view', $this->product->defaultUrl->slug),
+                'priceCurrency' => $price->currency->code,
+                'price' => number_format($price->price->value / $price->currency->factor, 2, '.', ''),
+                'availability' => 'https://schema.org/InStock',
+                'itemCondition' => 'https://schema.org/NewCondition',
+            ];
+        }
+
+        return view('livewire.product-page')->layout('layouts.storefront', [
+            'title' => $name.' | '.config('app.name'),
+            'description' => mb_strimwidth($description, 0, 160, '...'),
+            'canonical' => route('product.view', $this->product->defaultUrl->slug),
+            'image' => $image,
+            'type' => 'product',
+            'jsonLd' => $jsonLd,
+        ]);
     }
 }

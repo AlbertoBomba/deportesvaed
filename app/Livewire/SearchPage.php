@@ -34,6 +34,13 @@ class SearchPage extends Component
                 ))
                 ->orderBy('id')
                 ->paginate(24),
-        ])->layout('layouts.storefront');
+        ])->layout('layouts.storefront', [
+            'title' => ($term !== '' ? 'Resultados para '.$term : 'La colección').' | '.config('app.name'),
+            'description' => $term !== ''
+                ? 'Consulta los resultados de la búsqueda «'.$term.'» en '.config('app.name').'.'
+                : 'Explora toda la equipación deportiva disponible en '.config('app.name').'.',
+            'canonical' => route('search.view'),
+            'robots' => 'noindex, follow',
+        ]);
     }
 }

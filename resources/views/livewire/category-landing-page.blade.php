@@ -11,6 +11,9 @@
         <p class="eyebrow text-white/80">{{ $content['name'] }}</p>
         <h1 id="category-title" class="display-title mt-4 max-w-3xl text-4xl sm:text-6xl">{{ $content['title'] }}</h1>
         <p class="mt-5 max-w-xl text-sm leading-7 text-white/90 sm:text-base">{{ $content['description'] }}</p>
+        @isset($content['local_description'])
+            <p class="mt-5 max-w-xl text-sm leading-7 text-white/90 sm:text-base">{{ $content['local_description'] }}</p>
+        @endisset
         @if ($collection)
             <a href="{{ route('collection.view', $collection->defaultUrl->slug) }}" wire:navigate class="mt-7 inline-flex items-center gap-3 rounded-full bg-white px-6 py-3 text-xs font-bold text-ink uppercase transition-colors hover:bg-accent hover:text-white">
                 Ver productos de {{ $content['name'] }} <x-store-icon class="size-4" />

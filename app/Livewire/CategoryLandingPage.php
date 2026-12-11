@@ -35,9 +35,10 @@ class CategoryLandingPage extends Component
         ],
         'padel' => [
             'name' => 'Pádel',
-            'title' => 'Ropa y equipación de pádel',
-            'description' => 'Descubre nuestra selección de ropa y equipación de pádel para moverte con libertad en cada punto.',
+            'title' => 'Ropa de pádel personalizada en Toledo',
+            'description' => 'Equipación de pádel personalizada para escuelas y clubes de toda la provincia de Toledo, con atención personal para tu proyecto.',
             'image' => 'images/category-padel-pexels-35248374.jpg',
+            'local_description' => 'Desde La Puebla de Montalbán atendemos a escuelas y clubes de pádel de toda la provincia de Toledo. Te ayudamos a elegir ropa personalizable para que tu equipo tenga una imagen propia, con atención por teléfono, videollamada o reuniones presenciales.',
         ],
         'atletismo' => [
             'name' => 'Atletismo',
@@ -53,9 +54,10 @@ class CategoryLandingPage extends Component
         ],
         'personalizacion' => [
             'name' => 'Personalización',
-            'title' => 'Equipación deportiva personalizada',
-            'description' => 'Descubre nuestra selección de equipación deportiva personalizable y dale identidad a tu equipo.',
+            'title' => 'Equipación deportiva personalizada en Toledo',
+            'description' => 'Ropa deportiva personalizable para escuelas y clubes de pádel y otros deportes en toda la provincia de Toledo.',
             'image' => 'images/category-customization-pexels-33650428.jpg',
+            'local_description' => 'Trabajamos desde La Puebla de Montalbán con escuelas deportivas y clubes de la provincia de Toledo. Cuéntanos lo que necesita tu equipo y recibe atención personalizada por teléfono, videollamada o reuniones presenciales.',
         ],
     ];
 
@@ -269,7 +271,11 @@ class CategoryLandingPage extends Component
             || collect($this->optionFilters)->contains(fn ($value): bool => $value !== '' && $value !== null);
 
         return view('livewire.category-landing-page', compact('content', 'collection', 'products', 'brands', 'optionGroups', 'hasActiveFilters'))
-            ->layout('layouts.storefront', ['description' => $content['description']])
+            ->layout('layouts.storefront', [
+                'title' => $content['title'].' | '.config('app.name'),
+                'description' => $content['description'],
+                'canonical' => route('category.view', $this->category),
+            ])
             ->title($content['title'].' | '.config('app.name'));
     }
 

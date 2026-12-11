@@ -28,8 +28,8 @@
         </section>
 
         <section class="mb-16 grid overflow-hidden rounded-2xl bg-[#e8e8de] md:grid-cols-[1fr_auto]">
-            <div class="p-8 sm:p-12"><p class="eyebrow text-muted">El deporte empieza contigo</p><h2 class="display-title mt-5 text-4xl sm:text-6xl">No hace falta ser pro.<br>Solo <span class="text-accent">tener ganas.</span></h2><p class="mt-5 max-w-lg text-sm leading-7 text-muted">Cada persona tiene su ritmo. Aquí encontrarás equipación para disfrutar del camino, sea cual sea tu meta.</p></div>
-            <div class="flex items-end p-8 pt-0 sm:p-12 md:pl-0"><a class="button-secondary" href="{{ route('search.view') }}" wire:navigate>Vamos a por ello <x-store-icon /></a></div>
+            <div class="p-8 sm:p-12"><p class="eyebrow text-muted">Atención personalizada</p><h2 class="display-title mt-5 text-4xl sm:text-6xl">Tu escuela, tu equipo.<br><span class="text-accent">Tu identidad.</span></h2><p class="mt-5 max-w-lg text-sm leading-7 text-muted">Desde La Puebla de Montalbán ayudamos a escuelas deportivas y clubes de toda la provincia de Toledo a encontrar su equipación. Te atendemos por teléfono, videollamada o en reuniones presenciales.</p></div>
+            <div class="flex items-end p-8 pt-0 sm:p-12 md:pl-0"><a class="button-secondary" href="{{ route('category.view', 'personalizacion') }}" wire:navigate>Ver personalización <x-store-icon /></a></div>
         </section>
     </div>
 </div>

@@ -1,4 +1,8 @@
-@component('layouts.storefront')
+@component('layouts.storefront', [
+    'title' => 'Devoluciones de productos personalizados | '.config('app.name'),
+    'description' => 'Consulta las condiciones de devolución de prendas personalizadas y los casos cubiertos por la garantía.',
+    'canonical' => route('personalized-returns.view'),
+])
 <section class="store-container py-10">
     <article class="mx-auto max-w-2xl space-y-8 text-sm leading-7">
         <header class="space-y-3">

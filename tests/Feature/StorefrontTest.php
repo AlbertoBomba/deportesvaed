@@ -165,12 +165,43 @@ class StorefrontTest extends TestCase
         }
     }
 
+    public function test_home_highlights_personalized_sportswear_and_service_in_toledo(): void
+    {
+        $this->prepareStorefront();
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('<title>Equipaciones deportivas personalizadas en Toledo | '.config('app.name').'</title>', false)
+            ->assertSee('escuelas y clubes de pádel y otros deportes')
+            ->assertSee('La Puebla de Montalbán')
+            ->assertSee('toda la provincia de Toledo')
+            ->assertSee('por teléfono, videollamada o en reuniones presenciales')
+            ->assertSee(route('category.view', 'padel'));
+    }
+
+    public function test_padel_and_personalization_pages_describe_local_service(): void
+    {
+        $this->prepareStorefront();
+
+        $this->get(route('category.view', 'padel'))
+            ->assertOk()
+            ->assertSee('<title>Ropa de pádel personalizada en Toledo | '.config('app.name').'</title>', false)
+            ->assertSee('escuelas y clubes de pádel de toda la provincia de Toledo')
+            ->assertSee('La Puebla de Montalbán');
+
+        $this->get(route('category.view', 'personalizacion'))
+            ->assertOk()
+            ->assertSee('<title>Equipación deportiva personalizada en Toledo | '.config('app.name').'</title>', false)
+            ->assertSee('escuelas deportivas y clubes de la provincia de Toledo')
+            ->assertSee('por teléfono, videollamada o reuniones presenciales');
+    }
+
     public function test_category_landings_and_listings_only_show_their_own_products(): void
     {
         $this->prepareStorefront();
         $categories = [
             'futbol' => ['Fútbol', 'Balón exclusivo', 'Equipación y ropa de fútbol', 'Descubre nuestra selección de ropa y equipación de fútbol para entrenar y disfrutar de cada partido.'],
-            'padel' => ['Pádel', 'Pala exclusiva', 'Ropa y equipación de pádel', 'Descubre nuestra selección de ropa y equipación de pádel para moverte con libertad en cada punto.'],
+            'padel' => ['Pádel', 'Pala exclusiva', 'Ropa de pádel personalizada en Toledo', 'Equipación de pádel personalizada para escuelas y clubes de toda la provincia de Toledo, con atención personal para tu proyecto.'],
             'atletismo' => ['Atletismo', 'Zapatillas exclusivas', 'Ropa y equipación de atletismo', 'Descubre nuestra selección de ropa y equipación de atletismo para entrenar y avanzar a tu propio ritmo.'],
         ];
 
@@ -376,6 +407,55 @@ class StorefrontTest extends TestCase
         $this->get('/products/missing')->assertNotFound();
         $this->get('/collections/missing')->assertNotFound();
         $this->get('/search')->assertOk()->assertSee('No hemos encontrado productos.');
+    }
+
+    public function test_public_storefront_pages_render_seo_metadata_and_canonicals(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant('SEO shoes');
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('<title>Equipaciones deportivas personalizadas en Toledo | ', false)
+            ->assertSee('<link rel="canonical" href="'.route('home').'"', false)
+            ->assertSee('<meta name="robots" content="index, follow">', false);
+
+        $this->get(route('category.view', 'futbol'))
+            ->assertOk()
+            ->assertSee('<title>Equipación y ropa de fútbol | ', false)
+            ->assertSee('<link rel="canonical" href="'.route('category.view', 'futbol').'"', false);
+
+        $this->get(route('product.view', $variant->product->defaultUrl->slug))
+            ->assertOk()
+            ->assertSee('<title>SEO shoes | ', false)
+            ->assertSee('<link rel="canonical" href="'.route('product.view', $variant->product->defaultUrl->slug).'"', false)
+            ->assertSee('"@type":"Product"', false);
+
+        $this->get('/search?term=SEO')
+            ->assertOk()
+            ->assertSee('<meta name="robots" content="noindex, follow">', false)
+            ->assertSee('<link rel="canonical" href="'.route('search.view').'"', false);
+    }
+
+    public function test_sitemap_lists_visible_catalog_and_category_pages(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant('Sitemap shoes');
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Sitemap collection')]]);
+        $collection->products()->attach($variant->product);
+
+        $this->get('/sitemap.xml')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
+            ->assertSee(route('home'), false)
+            ->assertSee(route('category.view', 'futbol'), false)
+            ->assertSee(route('collection.view', $collection->defaultUrl->slug), false)
+            ->assertSee(route('product.view', $variant->product->defaultUrl->slug), false);
+
+        $this->get('/robots.txt')
+            ->assertOk()
+            ->assertSee('Disallow: /checkout', false)
+            ->assertSee('Sitemap: '.route('sitemap'), false);
     }
 
     public function test_incomplete_products_and_missing_option_combinations_do_not_crash(): void

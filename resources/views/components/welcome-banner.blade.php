@@ -37,19 +37,19 @@
             {{-- Columna izquierda: Mensaje principal --}}
             <div class="lg:col-span-8">
                 <h1 class="text-[clamp(3.2rem,8vw,6.8rem)] leading-[0.92] font-black tracking-[-0.04em] text-white uppercase">
-                    No pares.<br>
-                    Que nada<br>
-                    <span class="text-accent">te pare.</span>
+                    Equipación<br>
+                    personalizada<br>
+                    <span class="text-accent">en Toledo.</span>
                 </h1>
 
                 <p class="mt-6 max-w-md text-base leading-relaxed font-medium text-white/80 sm:text-lg">
-                    Para los primeros kilómetros. Para una repetición más. Equipaciones técnicas y material deportivo preparado para todo lo que te mueve.
+                    Ropa deportiva personalizada para escuelas y clubes de pádel y otros deportes. Atención cercana para toda la provincia de Toledo.
                 </p>
 
                 <div class="mt-8 flex flex-wrap items-center gap-4">
                     <a class="group inline-flex items-center gap-3 rounded-xl bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
-                        href="{{ route('search.view') }}" wire:navigate>
-                        <span>Encuentra tu equipación</span>
+                        href="{{ route('category.view', 'padel') }}" wire:navigate>
+                        <span>Descubre la ropa de pádel</span>
                         <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
 

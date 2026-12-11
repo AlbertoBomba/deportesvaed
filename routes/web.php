@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DesignQuoteController;
+use App\Http\Controllers\SitemapController;
 use App\Livewire\CategoryLandingPage;
 use App\Livewire\CheckoutPage;
 use App\Livewire\CheckoutSuccessPage;
@@ -10,6 +11,12 @@ use App\Livewire\ProductPage;
 use App\Livewire\SearchPage;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/robots.txt', fn () => response(
+    "User-agent: *\nAllow: /\n\nDisallow: /checkout\nDisallow: /checkout/\nDisallow: /presupuestos/\nDisallow: /search\n\nSitemap: ".route('sitemap')."\n",
+    200,
+    ['Content-Type' => 'text/plain; charset=UTF-8'],
+));
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 Route::get('/', Home::class)->name('home');
 Route::get('/categorias/{category}', CategoryLandingPage::class)->name('category.view');
 Route::get('/collections/{slug}', CollectionPage::class)->name('collection.view');

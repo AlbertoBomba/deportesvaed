@@ -30,8 +30,10 @@ class CollectionPage extends Component
             'products' => StorefrontCatalog::products()
                 ->whereHas('collections', fn (Builder $query) => $query->whereKey($this->collection->id))
                 ->paginate(24),
-        ])->layout('layouts.storefront')->title(
-            $this->collection->translateAttribute('name').' | '.config('app.name')
-        );
+        ])->layout('layouts.storefront', [
+            'title' => $this->collection->translateAttribute('name').' | '.config('app.name'),
+            'description' => 'Explora '.$this->collection->translateAttribute('name').' y encuentra equipación deportiva disponible en '.config('app.name').'.',
+            'canonical' => route('collection.view', $this->collection->defaultUrl->slug),
+        ]);
     }
 }

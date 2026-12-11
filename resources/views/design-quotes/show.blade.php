@@ -1,4 +1,7 @@
-@component('layouts.storefront')
+@component('layouts.storefront', [
+    'title' => 'Tu presupuesto privado | '.config('app.name'),
+    'robots' => 'noindex, nofollow',
+])
 <section class="store-container py-10">
     <div class="mx-auto max-w-2xl space-y-6">
         <h1 class="text-3xl font-extrabold">Tu presupuesto #{{ $quote->id }}</h1>

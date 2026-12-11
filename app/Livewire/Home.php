@@ -12,6 +12,10 @@ class Home extends Component
     {
         return view('livewire.home', [
             'products' => StorefrontCatalog::products()->latest('id')->limit(12)->get(),
-        ])->layout('layouts.storefront');
+        ])->layout('layouts.storefront', [
+            'title' => 'Equipaciones deportivas personalizadas en Toledo | '.config('app.name'),
+            'description' => 'Ropa deportiva personalizada para escuelas y clubes de pádel y otros deportes en la provincia de Toledo. Atención personal desde La Puebla de Montalbán.',
+            'canonical' => route('home'),
+        ]);
     }
 }
