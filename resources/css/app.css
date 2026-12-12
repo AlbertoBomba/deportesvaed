@@ -41,6 +41,113 @@
     }
 }
 
+@layer utilities {
+    [data-store-navigation].home-scroll-navigation {
+        position: fixed;
+        inset: 0 0 auto;
+        opacity: var(--home-nav-opacity, 0);
+        transform: translateY(var(--home-nav-offset, -100%));
+        pointer-events: var(--home-nav-pointer, none);
+    }
+
+    [data-store-navigation].home-scroll-navigation:focus-within {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+    }
+
+    .hero-scroll-video {
+        opacity: 0;
+    }
+
+    .hero-scroll-active {
+        min-height: calc(400vh + var(--hero-stage-height, 100vh));
+        min-height: calc(400svh + var(--hero-stage-height, 100svh));
+    }
+
+    .hero-scroll-active .hero-scroll-stage {
+        position: sticky;
+        top: var(--hero-sticky-top, 0px);
+    }
+
+    .hero-scroll-active .hero-scroll-content {
+        min-height: 100vh;
+        min-height: 100svh;
+    }
+
+    .hero-scroll-active [data-hero-reveal] {
+        opacity: 0;
+        transform-origin: left center;
+        pointer-events: none;
+    }
+
+    .hero-scroll-active [data-hero-origin="right"] {
+        transform-origin: right center;
+    }
+
+    .hero-scroll-active [data-hero-reveal]:focus-within {
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto !important;
+    }
+
+    .hero-scroll-active .hero-scroll-video {
+        opacity: 1;
+    }
+
+    .hero-scroll-active [data-hero-scroll-cue] {
+        display: flex;
+    }
+
+    .hero-scroll-content:focus-within ~ [data-hero-scroll-cue] {
+        visibility: hidden;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .hero-scroll-cue-hand {
+            animation: hero-scroll-cue-float 1.4s ease-in-out infinite;
+        }
+    }
+
+    @keyframes hero-scroll-cue-float {
+        0%, 100% {
+            transform: translateY(-8px);
+        }
+
+        50% {
+            transform: translateY(8px);
+        }
+    }
+
+    @media (max-width: 639px) {
+        .hero-scroll-active .hero-scroll-content {
+            padding-block: 1.5rem;
+        }
+
+        .hero-scroll-active .hero-scroll-main {
+            padding-block: 1.25rem;
+        }
+
+        .hero-scroll-active .hero-scroll-actions {
+            gap: 0.5rem;
+        }
+
+        .hero-scroll-active .hero-scroll-actions a {
+            padding: 0.875rem 1rem;
+        }
+    }
+
+    @media (max-width: 639px) and (max-height: 620px) {
+        .hero-scroll-active .hero-scroll-content {
+            padding-block: 0.75rem;
+        }
+
+        .hero-scroll-active .hero-scroll-main {
+            padding-block: 0.5rem;
+        }
+    }
+}
+
 @layer components {
     .store-container {
         @apply mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-14;

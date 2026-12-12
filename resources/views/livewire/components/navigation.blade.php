@@ -1,4 +1,4 @@
-<header class="relative z-40 border-b border-ink/10 bg-paper" x-data="{ mobileMenu: false }" x-on:keydown.escape.window="mobileMenu = false">
+<header class="relative z-40 border-b border-ink/10 bg-paper" data-store-navigation x-data="{ mobileMenu: false }" x-on:keydown.escape.window="mobileMenu = false">
     <div class="sports-marquee bg-ink overflow-hidden py-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white sm:text-[11px]" aria-label="Deportes disponibles">
         <div class="sports-marquee-track">
             @foreach ([0, 1] as $copy)
