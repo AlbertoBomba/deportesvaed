@@ -5,7 +5,6 @@
             src="{{ asset('images/running-editorial.jpg') }}"
             alt="Corredores entrenando juntos al aire libre"
             width="1800" height="1200" fetchpriority="high" />
-
         {{-- Degradado lateral oscuro para garantizar lectura perfecta del texto izquierdo --}}
         <div class="absolute inset-0 bg-gradient-to-r from-black/90 via-black/65 to-black/20"></div>
         {{-- Degradado inferior para fundir con el resto de la página --}}
@@ -23,13 +22,13 @@
                     <span class="relative inline-flex size-2 rounded-full bg-accent"></span>
                 </span>
                 <span class="text-[11px] font-bold tracking-widest text-white uppercase">
-                    Hecho para seguirte el ritmo
+                    "La calidad está en los pequeños detalles"
                 </span>
             </div>
 
-            <span class="hidden rounded-full border border-white/20 bg-black/40 px-4 py-1.5 text-[10px] font-extrabold tracking-[0.2em] text-white/90 uppercase backdrop-blur-md sm:inline-block">
-                Move your way · Nueva temporada
-            </span>
+            {{-- <span class="hidden rounded-full border border-white/20 bg-black/40 px-4 py-1.5 text-[10px] font-extrabold tracking-[0.2em] text-white/90 uppercase backdrop-blur-md sm:inline-block">
+                La cercanía es la clave
+            </span> --}}
         </div>
 
         {{-- BLOQUE CENTRAL: Titular gigante + Llamada a la acción + Tarjeta flotante derecha --}}
@@ -37,25 +36,31 @@
             {{-- Columna izquierda: Mensaje principal --}}
             <div class="lg:col-span-8">
                 <h1 class="text-[clamp(3.2rem,8vw,6.8rem)] leading-[0.92] font-black tracking-[-0.04em] text-white uppercase">
-                    Equipación<br>
-                    personalizada<br>
-                    <span class="text-accent">en Toledo.</span>
+                    Tu juego,<br>
+                    {{-- tu ritmo.<br> --}}
+                    <span class="text-accent">tu ritmo</span>
                 </h1>
 
                 <p class="mt-6 max-w-md text-base leading-relaxed font-medium text-white/80 sm:text-lg">
-                    Ropa deportiva personalizada para escuelas y clubes de pádel y otros deportes. Atención cercana para toda la provincia de Toledo.
+                    Tu distribuidor de ropa deportiva y equipamiento técnico en Toledo.
                 </p>
 
                 <div class="mt-8 flex flex-wrap items-center gap-4">
                     <a class="group inline-flex items-center gap-3 rounded-xl bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
                         href="{{ route('category.view', 'padel') }}" wire:navigate>
-                        <span>Descubre la ropa de pádel</span>
+                        <span>¿Padel?</span>
                         <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
 
                     <a class="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-4 text-xs font-bold tracking-wider text-white uppercase backdrop-blur-md transition-colors hover:border-white hover:bg-white/20"
-                        href="{{ route('search.view') }}" wire:navigate>
-                        <span>Ver catálogo completo</span>
+                       href="{{ route('category.view', 'futbol') }}" wire:navigate>
+                        <span>¿Fútbol?</span>
+                         <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
+                    </a>
+                    <a class="group inline-flex items-center gap-3 rounded-xl bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
+                       href="{{ route('category.view', 'atletismo') }}" wire:navigate>
+                        <span>¿Atletismo?</span>
+                         <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
                 </div>
             </div>
@@ -66,7 +71,7 @@
                     class="group w-full max-w-xs rounded-2xl border border-white/15 bg-black/45 p-6 backdrop-blur-md transition-all duration-300 hover:border-accent/60 hover:bg-black/65">
                     <div class="flex items-start justify-between gap-4">
                         <span class="rounded-md bg-accent/20 px-2.5 py-1 text-[10px] font-extrabold tracking-widest text-accent uppercase">
-                            Rendimiento
+                            Distribuidor
                         </span>
                         <span class="flex size-10 shrink-0 items-center justify-center rounded-full border border-white/30 text-sm text-white transition-all duration-300 group-hover:rotate-45 group-hover:border-accent group-hover:bg-accent" aria-hidden="true">
                             ↗
@@ -74,10 +79,11 @@
                     </div>
 
                     <p class="mt-5 text-2xl leading-none font-black tracking-tight text-white uppercase">
-                        Menos excusas.<br>Más movimiento.
+                        Givova, Softee,<br>
+                        Bullpadel, Head y más
                     </p>
                     <p class="mt-2.5 text-xs leading-relaxed text-white/70">
-                        Equipaciones personalizables para clubes, equipos y deportistas exigentes.
+                        Especialista en fútbol, pádel y material deportivo para entrenamientos.
                     </p>
                 </a>
             </div>
@@ -87,15 +93,15 @@
         <div class="grid grid-cols-2 gap-4 border-t border-white/15 pt-6 text-xs sm:grid-cols-3 lg:max-w-2xl">
             <div>
                 <p class="font-extrabold tracking-wider text-white uppercase">Personalización</p>
-                <p class="mt-0.5 text-white/65">Dorsal y nombre a medida</p>
+                <p class="mt-0.5 text-white/65">Dorsal y nombre más sponsor. Envía tu diseño.</p>
             </div>
             <div>
-                <p class="font-extrabold tracking-wider text-white uppercase">Clubes y Equipos</p>
-                <p class="mt-0.5 text-white/65">Equipaciones completas</p>
+                <p class="font-extrabold tracking-wider text-white uppercase">Clubes, Equipos, colegios...</p>
+                <p class="mt-0.5 text-white/65">Chandal, sudaderas, material entrenamiento y más</p>
             </div>
             <div class="col-span-2 sm:col-span-1">
-                <p class="font-extrabold tracking-wider text-white uppercase">Envío Rápido</p>
-                <p class="mt-0.5 text-white/65">Directo a tu club o domicilio</p>
+                <p class="font-extrabold tracking-wider text-white uppercase">Entrega personalizada en Toledo</p>
+                <p class="mt-0.5 text-white/65">Resto de España agencia de transporte 4-7 días aproximadamente</p>
             </div>
         </div>
     </div>
