@@ -5,8 +5,8 @@
             'size' => 'aspect-[5/4] sm:aspect-[4/3]',
             'title-size' => 'sm:text-3xl lg:text-4xl',
             'categories' => [
-                'futbol' => ['Fútbol', 'Para cada partido', 'Equipación para jugar en equipo.', 'images/category-football-pexels-38259022.jpg', 'lg:h-96 lg:pr-14 xl:pr-14'],
-                'padel' => ['Pádel', 'Dentro de la pista', 'Muévete con libertad en cada punto.', 'images/category-padel-pexels-35248374.jpg', 'lg:-ml-8 lg:mt-16 lg:h-80 lg:w-[calc(100%+2rem)]'],
+                'futbol' => ['Fútbol', 'El VAR no te va a salvar de ese control.', 'Equipación para jugar en equipo. El talento no viene incluido.', 'images/category-football-pexels-38259022.jpg', 'lg:h-96 lg:pr-14 xl:pr-14'],
+                'padel' => ['Pádel', 'Dos puntos buenos y ya te crees Coello. Baja a pista.', 'Palas y ropa para cada partido. La bandeja ya es cosa tuya.', 'images/category-padel-pexels-35248374.jpg', 'lg:-ml-8 lg:mt-16 lg:h-80 lg:w-[calc(100%+2rem)]'],
             ],
         ],
         [
@@ -14,9 +14,9 @@
             'size' => 'aspect-[5/3] sm:aspect-[4/3]',
             'title-size' => 'sm:text-3xl lg:text-xl xl:text-2xl 2xl:text-3xl',
             'categories' => [
-                'baloncesto' => ['Baloncesto', 'A pie de cancha', 'Todo para dejar huella en la pista.', 'images/category-basketball-pexels-974498.jpg', 'lg:h-80 lg:pr-14 xl:pr-14'],
-                'atletismo' => ['Atletismo', 'A tu propio ritmo', 'Preparados para cada kilómetro.', 'images/category-athletics-pexels-8533790.jpg', 'lg:-ml-8 lg:mt-10 lg:h-72 lg:w-[calc(100%+2rem)] lg:pr-14 xl:pr-14'],
-                'personalizacion' => ['Personalización', 'Hecho para tu equipo', 'Dale identidad a tu equipación.', 'images/category-customization-pexels-33650428.jpg', 'lg:-ml-8 lg:mt-4 lg:h-[19rem] lg:w-[calc(100%+2rem)]'],
+                'baloncesto' => ['Baloncesto', 'Te eligieron por alto. Ahora toca aprender a tirar.', 'Camisetas y balones. Los triples no están garantizados.', 'images/category-basketball-pexels-974498.jpg', 'lg:h-80 lg:pr-14 xl:pr-14'],
+                'atletismo' => ['Atletismo', 'Tu reloj dice «ritmo suave». Tu ego dice «maratón».', 'Ropa y zapatillas para cada kilómetro. Sí, cada uno.', 'images/category-athletics-pexels-8533790.jpg', 'lg:-ml-8 lg:mt-10 lg:h-72 lg:w-[calc(100%+2rem)] lg:pr-14 xl:pr-14'],
+                'personalizacion' => ['Personalización', 'Si vais a perder, al menos que os quede bien.', 'Diseñad una equipación con identidad propia.', 'images/category-customization-pexels-33650428.jpg', 'lg:-ml-8 lg:mt-4 lg:h-[19rem] lg:w-[calc(100%+2rem)]'],
             ],
         ],
     ];
@@ -25,10 +25,10 @@
 <section class="w-full overflow-x-clip py-14 sm:py-20 lg:bg-black lg:py-6 lg:text-white" aria-labelledby="home-categories-title">
     <div class="flex flex-wrap items-end justify-between gap-5 px-5 sm:px-8 lg:px-14">
         <div>
-            <p class="eyebrow text-accent lg:text-orange-300">Encuentra tu pasión</p>
-            <h2 id="home-categories-title" class="display-title mt-3 text-4xl sm:text-5xl">Tu libertad.</h2>
+            <p class="eyebrow text-accent lg:text-orange-300">¿Sigues entrenando con la camiseta de la ferretería? Puedes hacerlo mejor.</p>
+            <h2 id="home-categories-title" class="display-title mt-3 text-4xl sm:text-5xl">A ver qué excusa te queda.</h2>
         </div>
-        <p class="max-w-xs text-sm leading-6 text-muted lg:text-white/80">Equipaté para superarte día a día.</p>
+        <p class="max-w-xs text-sm leading-6 text-muted lg:text-white/80">Talento no vendemos. Lo demás, igual sí.</p>
     </div>
 
     <div class="mt-9 space-y-4 sm:space-y-5 lg:mt-6 lg:space-y-6">

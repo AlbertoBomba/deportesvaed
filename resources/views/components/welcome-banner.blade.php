@@ -24,7 +24,7 @@
                     <span class="relative inline-flex size-2 rounded-full bg-accent"></span>
                 </span>
                 <span class="text-[11px] font-bold tracking-widest text-white uppercase">
-                    "La calidad está en los pequeños detalles"
+                    Advertencia: esta web no mejora tu nivel. La camiseta ya no será la excusa.
                 </span>
             </div>
 
@@ -38,19 +38,19 @@
             {{-- Columna izquierda: Mensaje principal --}}
             <div class="lg:col-span-8">
                 <h1 class="text-[clamp(3.2rem,8vw,6.8rem)] leading-[0.92] font-black tracking-[-0.04em] text-white uppercase" data-hero-reveal="0.13">
-                    Tu juego,<br>
-                    {{-- tu ritmo.<br> --}}
-                    <span class="inline-block text-accent">tu ritmo</span>
+                    ¿Te crees buenísimo?<br>
+                    La pista decide.
+                    <span class="inline-block text-accent">Nosotros ponemos el equipo.</span>
                 </h1>
 
                 <p class="mt-6 max-w-md text-base leading-relaxed font-medium text-white/80 sm:text-lg" data-hero-reveal="0.28">
-                    Tu distribuidor de ropa deportiva y equipamiento técnico en Toledo.
+                    Ropa y equipamiento deportivo en Toledo. Para competir, sudar o seguir contando aquella pachanga.
                 </p>
 
                 <div class="hero-scroll-actions mt-8 flex flex-wrap items-center gap-4" data-hero-reveal="0.42">
                     <a class="group inline-flex items-center gap-3 rounded-xl bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
                         href="{{ route('category.view', 'padel') }}" wire:navigate>
-                        <span>¿Padel?</span>
+                        <span>¿Pádel?</span>
                         <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
 
@@ -85,7 +85,7 @@
                         Bullpadel, Head y más
                     </p>
                     <p class="mt-2.5 text-xs leading-relaxed text-white/70">
-                        Especialista en fútbol, pádel y material deportivo para entrenamientos.
+                        Tú trae el ego. Del equipo nos ocupamos nosotros.
                     </p>
                 </a>
             </div>
@@ -94,16 +94,16 @@
         {{-- BARRA INFERIOR: Indicadores de valor de tienda (Confianza rápida) --}}
         <div class="grid grid-cols-2 gap-4 border-t border-white/15 pt-6 text-xs sm:grid-cols-3 lg:max-w-2xl" data-hero-reveal="0.7">
             <div>
-                <p class="font-extrabold tracking-wider text-white uppercase">Personalización</p>
-                <p class="mt-0.5 text-white/65">Dorsal y nombre más sponsor. Envía tu diseño.</p>
+                <p class="font-extrabold tracking-wider text-white uppercase">Que se sepa quién eres</p>
+                <p class="mt-0.5 text-white/65">Nombre, dorsal y patrocinadores. La modestia va aparte.</p>
             </div>
             <div>
-                <p class="font-extrabold tracking-wider text-white uppercase">Clubes, Equipos, colegios...</p>
-                <p class="mt-0.5 text-white/65">Chandal, sudaderas, material entrenamiento y más</p>
+                <p class="font-extrabold tracking-wider text-white uppercase">Clubes, equipos y colegios</p>
+                <p class="mt-0.5 text-white/65">Chándales, sudaderas y material. Las ganas las ponéis vosotros.</p>
             </div>
             <div class="col-span-2 sm:col-span-1">
-                <p class="font-extrabold tracking-wider text-white uppercase">Entrega personalizada en Toledo</p>
-                <p class="mt-0.5 text-white/65">Resto de España agencia de transporte 4-7 días aproximadamente</p>
+                <p class="font-extrabold tracking-wider text-white uppercase">Cerca de ti en Toledo</p>
+                <p class="mt-0.5 text-white/65">En el resto de España, envío en unos 4–7 días.</p>
             </div>
         </div>
     </div>
