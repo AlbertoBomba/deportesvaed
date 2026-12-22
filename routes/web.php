@@ -24,6 +24,12 @@ Route::get('/products/{slug}', ProductPage::class)->name('product.view');
 Route::get('/search', SearchPage::class)->name('search.view');
 Route::get('/checkout', CheckoutPage::class)->name('checkout.view');
 Route::get('/checkout/success', CheckoutSuccessPage::class)->name('checkout-success.view');
+Route::view('/aviso-legal', 'pages.legal.legal-notice')->name('legal-notice.view');
+Route::view('/politica-de-privacidad', 'pages.legal.privacy-policy')->name('privacy-policy.view');
+Route::view('/politica-de-cookies', 'pages.legal.cookie-policy')->name('cookie-policy.view');
+Route::view('/condiciones-de-compra', 'pages.legal.purchase-terms')->name('purchase-terms.view');
+Route::view('/envios-y-entregas', 'pages.legal.shipping-policy')->name('shipping-policy.view');
+Route::view('/devoluciones-y-desistimiento', 'pages.personalized-returns')->name('returns.view');
 Route::view('/devoluciones-productos-personalizados', 'pages.personalized-returns')->name('personalized-returns.view');
 
 Route::prefix('presupuestos')->name('design-quotes.')->middleware('throttle:60,1')->group(function (): void {

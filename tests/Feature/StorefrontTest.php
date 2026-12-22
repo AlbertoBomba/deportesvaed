@@ -449,6 +449,12 @@ class StorefrontTest extends TestCase
             ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
             ->assertSee(route('home'), false)
             ->assertSee(route('category.view', 'futbol'), false)
+            ->assertSee(route('legal-notice.view'), false)
+            ->assertSee(route('privacy-policy.view'), false)
+            ->assertSee(route('cookie-policy.view'), false)
+            ->assertSee(route('purchase-terms.view'), false)
+            ->assertSee(route('shipping-policy.view'), false)
+            ->assertSee(route('returns.view'), false)
             ->assertSee(route('collection.view', $collection->defaultUrl->slug), false)
             ->assertSee(route('product.view', $variant->product->defaultUrl->slug), false);
 
@@ -1057,12 +1063,36 @@ class StorefrontTest extends TestCase
         $this->assertNull(data_get(CartSession::current()->lines->sole()->meta, 'personalization'));
     }
 
-    public function test_personalized_returns_page_explains_the_conditions(): void
+    public function test_legal_pages_are_reachable_and_linked_in_the_footer(): void
     {
         $this->prepareStorefront();
 
-        $this->get(route('personalized-returns.view'))->assertOk()
-            ->assertSee('Devoluciones de productos personalizados')
+        $pages = [
+            'legal-notice.view' => 'Aviso legal',
+            'privacy-policy.view' => 'Política de privacidad',
+            'cookie-policy.view' => 'Política de cookies',
+            'purchase-terms.view' => 'Condiciones de compra',
+            'shipping-policy.view' => 'Envíos y entregas',
+            'returns.view' => 'Devoluciones y desistimiento',
+        ];
+
+        foreach ($pages as $routeName => $heading) {
+            $this->get(route($routeName))->assertOk()->assertSee($heading);
+        }
+
+        $footer = $this->get(route('legal-notice.view'))->assertOk();
+
+        foreach (array_keys($pages) as $routeName) {
+            $footer->assertSee(route($routeName), false);
+        }
+    }
+
+    public function test_returns_page_explains_withdrawal_and_custom_product_exception(): void
+    {
+        $this->prepareStorefront();
+
+        $this->get(route('returns.view'))->assertOk()
+            ->assertSee('14 días naturales')
             ->assertSee('artículo 103.c');
     }
 

@@ -16,7 +16,12 @@ class SitemapController extends Controller
             ['loc' => route('category.view', 'atletismo'), 'priority' => '0.8', 'changefreq' => 'weekly'],
             ['loc' => route('category.view', 'baloncesto'), 'priority' => '0.8', 'changefreq' => 'weekly'],
             ['loc' => route('category.view', 'personalizacion'), 'priority' => '0.8', 'changefreq' => 'weekly'],
-            ['loc' => route('personalized-returns.view'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['loc' => route('legal-notice.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
+            ['loc' => route('privacy-policy.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
+            ['loc' => route('cookie-policy.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
+            ['loc' => route('purchase-terms.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
+            ['loc' => route('shipping-policy.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
+            ['loc' => route('returns.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
         ];
 
         foreach (StorefrontCatalog::collections()->get() as $collection) {
