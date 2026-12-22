@@ -124,6 +124,9 @@ También permite guardar y editar borradores creados desde el panel, con variant
 buscadas por nombre o SKU, precios unitarios sin IVA, portes sin IVA y un único porcentaje
 de IVA. Estos borradores aún no se pueden enviar ni aceptar; el flujo de
 solicitudes de diseño anterior sigue disponible.
+El listado ofrece un enlace provisional de pagos para cada borrador manual.
+La página no muestra datos del cliente ni estados de pago y no permite pagar:
+la gestión de pagos todavía no está disponible.
 Al enviar, introduce el importe final con IVA y envío incluidos, el porcentaje
 de IVA aplicable al presupuesto completo y las condiciones del diseño/entrega.
 No se suma el IVA al importe introducido. El envío se incluye en el precio

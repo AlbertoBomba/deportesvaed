@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\ManageOrder;
 use Lunar\Admin\Support\Resources\BaseResource;
 use Lunar\Models\Language;
@@ -125,6 +126,10 @@ class DesignQuoteResource extends BaseResource
         ])->filters([
             SelectFilter::make('status')->label('Estado')->options(DesignQuote::STATUSES),
         ])->recordActions([
+            Action::make('viewPaymentStatus')->label('Enlace provisional de pagos')->icon('heroicon-o-link')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual')
+                ->url(fn (DesignQuote $record): string => URL::signedRoute('design-quotes.payment-status', ['quotation' => $record->id]))
+                ->openUrlInNewTab(),
             Action::make('viewQuote')->label('Ver solicitud')->icon('heroicon-o-eye')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')
                 ->modalHeading(fn (DesignQuote $record): string => 'Solicitud #'.$record->id)

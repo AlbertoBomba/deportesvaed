@@ -34,6 +34,8 @@ Route::view('/devoluciones-productos-personalizados', 'pages.personalized-return
 
 Route::prefix('presupuestos')->name('design-quotes.')->middleware('throttle:60,1')->group(function (): void {
     Route::get('/{quotation:token}', [DesignQuoteController::class, 'show'])->name('show');
+    Route::get('/{quotation}/estado-pagos', [DesignQuoteController::class, 'paymentStatus'])
+        ->middleware('signed')->name('payment-status');
     Route::post('/{quotation:token}/aceptar', [DesignQuoteController::class, 'accept'])->name('accept');
     Route::post('/{quotation:token}/rechazar', [DesignQuoteController::class, 'reject'])->name('reject');
     Route::get('/{quotation:token}/imagenes/{index}', [DesignQuoteController::class, 'image'])->whereNumber('index')->name('image');

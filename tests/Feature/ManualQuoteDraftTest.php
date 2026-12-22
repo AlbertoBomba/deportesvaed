@@ -11,12 +11,15 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
 use Lunar\FieldTypes\Text;
 use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Channel;
+use Lunar\Models\Currency;
+use Lunar\Models\CustomerGroup;
 use Lunar\Models\Language;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
@@ -26,6 +29,46 @@ use Tests\TestCase;
 class ManualQuoteDraftTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_manual_drafts_have_a_private_provisional_payment_link_without_customer_data(): void
+    {
+        Channel::factory()->create(['default' => true]);
+        Currency::factory()->create(['default' => true]);
+        CustomerGroup::factory()->create(['default' => true]);
+        Language::factory()->create(['default' => true, 'code' => 'en']);
+        $quote = DesignQuote::factory()->create([
+            'origin' => 'manual',
+            'status' => 'draft',
+            'name' => 'Nombre privado',
+            'email' => 'private@example.test',
+            'phone' => '600123456',
+        ]);
+        $legacy = DesignQuote::factory()->create(['origin' => 'design']);
+        $url = URL::signedRoute('design-quotes.payment-status', ['quotation' => $quote->id]);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ManageDesignQuotes::class)
+            ->assertActionVisible(TestAction::make('viewPaymentStatus')->table($quote))
+            ->assertActionHasUrl(TestAction::make('viewPaymentStatus')->table($quote), $url)
+            ->assertActionHidden(TestAction::make('viewPaymentStatus')->table($legacy));
+
+        auth()->guard('staff')->logout();
+        auth()->shouldUse('web');
+        $this->get($url)->assertOk()
+            ->assertSee('Los pagos todavía no están disponibles')
+            ->assertDontSee('Nombre privado')
+            ->assertDontSee('private@example.test')
+            ->assertDontSee('600123456')
+            ->assertDontSee($quote->token)
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->get(route('design-quotes.payment-status', ['quotation' => $quote->id]))->assertForbidden();
+        $this->get(route('design-quotes.payment-status', ['quotation' => $legacy->id]).'?'.parse_url($url, PHP_URL_QUERY))
+            ->assertForbidden();
+        $this->get(URL::signedRoute('design-quotes.payment-status', ['quotation' => $legacy->id]))->assertNotFound();
+        $this->get($quote->customerUrl())->assertNotFound();
+    }
 
     public function test_product_selector_searches_names_and_skus_without_matching_other_attributes(): void
     {

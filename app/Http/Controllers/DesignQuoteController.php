@@ -25,6 +25,15 @@ class DesignQuoteController extends Controller
         ])->withHeaders($this->privateHeaders());
     }
 
+    public function paymentStatus(DesignQuote $quotation): Response
+    {
+        abort_unless($quotation->origin === 'manual', 404);
+
+        return response()->view('design-quotes.payment-status', [
+            'quote' => $quotation,
+        ])->withHeaders($this->privateHeaders());
+    }
+
     public function accept(Request $request, DesignQuote $quotation, DesignQuotes $quotes): RedirectResponse
     {
         $data = $request->validate([
