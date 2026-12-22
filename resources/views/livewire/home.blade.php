@@ -34,48 +34,49 @@
             <div class="flex items-end p-8 pt-0 sm:p-12 md:pl-0"><a class="button-secondary" href="{{ route('category.view', 'personalizacion') }}" wire:navigate>Personaliza el equipo <x-store-icon /></a></div>
         </section>
 
-        <section class="mb-16 grid overflow-hidden  bg-black text-white lg:grid-cols-2" aria-labelledby="amateur-sport-title">
-            <figure class="relative min-w-0">
-                <img src="{{ asset('images/category-customization-pexels-33650428.jpg') }}"
-                    alt="Preparación de una camiseta en una prensa de personalización textil"
-                    width="900" height="800" loading="lazy"
-                    class="aspect-[4/3] w-full object-cover lg:absolute lg:inset-0 lg:h-full lg:aspect-auto" />
-
-            </figure>
-
-            <div class="min-w-0 space-y-8 p-6 sm:p-10 lg:p-12">
-                <header class="space-y-4">
-                    <p class="eyebrow text-orange-300">Amateur en la liga. Profesional en los detalles.</p>
-                    <h2 id="amateur-sport-title" class="display-title text-4xl sm:text-5xl">Profesionalizamos el deporte <span class="text-orange-300">amateur y modesto.</span></h2>
-                    <p class="text-sm leading-7 text-white/80">No hace falta jugar en primera para vestir y entrenar como un equipo de verdad. Acercamos materiales de calidad y una personalización cuidada a clubes, escuelas y equipos que lo dan todo, sea cual sea su categoría.</p>
-                </header>
-
-                <div class="space-y-4">
-                    <h3 class="text-lg font-bold">La técnica adecuada para cada prenda.</h3>
-                    <dl class="space-y-4 text-sm leading-6">
-                        <div>
-                            <dt class="font-bold text-orange-300">Vinilo PU</dt>
-                            <dd class="mt-1 text-white/80">Para nombres, dorsales y diseños sencillos, con un acabado flexible.</dd>
-                        </div>
-                        <div>
-                            <dt class="font-bold text-orange-300">DTF</dt>
-                            <dd class="mt-1 text-white/80">Para escudos, patrocinadores y diseños a todo color con más detalle.</dd>
-                        </div>
-                        <div>
-                            <dt class="font-bold text-orange-300">Sublimación parcial</dt>
-                            <dd class="mt-1 text-white/80">Para personalizar zonas de prendas claras de poliéster compatibles, integrando el diseño en el tejido.</dd>
-                        </div>
-                    </dl>
-                </div>
-
-                <div class="space-y-3 border-t border-white/20 pt-6">
-                    <h3 class="text-lg font-bold">Primero lo probamos. Después te lo contamos.</h3>
-                    <p class="text-sm leading-7 text-white/80">Todos los productos de la web los hemos probado antes. Así podemos darte una descripción clara, sencilla y precisa: para qué sirve mejor cada prenda o material de entrenamiento, qué puedes esperar y cuándo elegirlo. Sin tecnicismos de más. Sin venderte humo.</p>
-                </div>
-
-                <a class="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-white px-6 py-3 text-sm font-bold text-black transition-colors hover:bg-orange-300"
-                    href="{{ route('category.view', 'personalizacion') }}" wire:navigate>Viste a tu equipo <x-store-icon /></a>
-            </div>
-        </section>
     </div>
+
+    <section class="grid w-full overflow-hidden bg-black text-white lg:grid-cols-2" aria-labelledby="amateur-sport-title">
+        <figure class="relative min-w-0">
+            <img src="{{ asset('images/home/dtf_cd_puebla.jpeg') }}"
+                alt="Preparación de una camiseta en una prensa de personalización textil"
+                width="900" height="800" loading="lazy"
+                class="aspect-[4/3] w-full object-cover lg:absolute lg:inset-0 lg:h-full lg:aspect-auto" />
+            <span class="pointer-events-none absolute inset-0 bg-black/20" aria-hidden="true"></span>
+        </figure>
+
+        <div class="min-w-0 space-y-8 p-6 sm:p-10 lg:p-12">
+            <header class="space-y-4">
+                <p class="eyebrow text-accent">Amateur en la liga. Profesional en los detalles.</p>
+                <h2 id="amateur-sport-title" class="display-title text-4xl sm:text-5xl">Profesionalizamos el deporte <span class="text-accent">amateur y modesto.</span></h2>
+                <p class="text-sm leading-7 text-white/80">No hace falta jugar en primera para vestir y entrenar como un equipo de verdad. Acercamos materiales de calidad y una personalización cuidada a clubes, escuelas y equipos que lo dan todo, sea cual sea su categoría.</p>
+            </header>
+
+            <div class="space-y-4">
+                <h3 class="text-lg font-bold">La técnica adecuada para cada prenda.</h3>
+                <dl class="space-y-4 text-sm leading-6">
+                    <div>
+                        <dt class="font-bold text-accent">Vinilo PU</dt>
+                        <dd class="mt-1 text-white/80">Para nombres, dorsales y diseños sencillos, con un acabado flexible.</dd>
+                    </div>
+                    <div>
+                        <dt class="font-bold text-accent">DTF</dt>
+                        <dd class="mt-1 text-white/80">Para escudos, patrocinadores y diseños a todo color con más detalle.</dd>
+                    </div>
+                    <div>
+                        <dt class="font-bold text-accent">Sublimación parcial</dt>
+                        <dd class="mt-1 text-white/80">Para personalizar zonas de prendas claras de poliéster compatibles, integrando el diseño en el tejido.</dd>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="space-y-3 border-t border-white/20 pt-6">
+                <h3 class="text-lg font-bold">Primero lo probamos. Después te lo contamos.</h3>
+                <p class="text-sm leading-7 text-white/80">Todos los productos de la web los hemos probado antes. Así podemos darte una descripción clara, sencilla y precisa: para qué sirve mejor cada prenda o material de entrenamiento, qué puedes esperar y cuándo elegirlo. Sin tecnicismos de más. Sin venderte humo.</p>
+            </div>
+
+            <a class="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-white px-6 py-3 text-sm font-bold text-black transition-colors hover:bg-accent hover:text-white"
+                href="{{ route('category.view', 'personalizacion') }}" wire:navigate>Viste a tu equipo <x-store-icon /></a>
+        </div>
+    </section>
 </div>
