@@ -5,7 +5,7 @@
 
     <div class="store-container">
         <div class="grid gap-5 border-b border-ink/15 py-6 sm:grid-cols-3 sm:gap-8">
-            @foreach (['01' => ['Menos cuento', 'Más equipo. Las excusas ya las tienes.'], '02' => ['Todo en un sitio', 'Para que no improvises hasta el calentamiento.'], '03' => ['A por otra', 'Tú eliges el reto. Luego no culpes a la camiseta.']] as $number => [$title, $description])
+            @foreach (['01' => ['Elige tu ropa', 'Usa la cabeza, no las ganas'], '02' => ['Dinos escudo, logo, sponsor..', 'Dinos todo lo que quieras personalizar'], '03' => ['¡Empieza el partido!', 'Parece un profesional, aunque seas un paquete.. ¡¡Disfruta!!']] as $number => [$title, $description])
                 <div class="flex items-start gap-4">
                     <span class="eyebrow pt-1 text-accent">{{ $number }}</span>
                     <div><p class="text-sm font-bold">{{ $title }}</p><p class="mt-1 text-xs leading-5 text-muted">{{ $description }}</p></div>
