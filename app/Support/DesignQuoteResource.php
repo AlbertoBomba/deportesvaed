@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\DesignQuote;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -12,11 +13,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\ManageOrder;
 use Lunar\Admin\Support\Resources\BaseResource;
+use Lunar\Models\Language;
+use Lunar\Models\ProductVariant;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class DesignQuoteResource extends BaseResource
@@ -62,6 +66,49 @@ class DesignQuoteResource extends BaseResource
         return false;
     }
 
+    public static function manualDraftSchema(): array
+    {
+        return [
+            TextInput::make('name')->label('Cliente')->required()->maxLength(255),
+            TextInput::make('email')->label('Correo')->email()->required()->maxLength(255),
+            TextInput::make('phone')->label('Teléfono')->maxLength(50),
+            Repeater::make('items')->label('Productos')->minItems(1)->maxItems(100)->schema([
+                Select::make('variant_id')->label('Producto / variante (busca por nombre o SKU)')->required()->searchable()
+                    ->getSearchResultsUsing(function (string $search): array {
+                        $languages = Language::query()->pluck('code');
+
+                        return ProductVariant::query()->with(['product', 'values'])
+                            ->where(fn (Builder $query) => $query->whereLike('sku', '%'.$search.'%')
+                                ->orWhereHas('product', function (Builder $query) use ($search, $languages): void {
+                                    $query->where(function (Builder $query) use ($search, $languages): void {
+                                        $query->where(function (Builder $query) use ($search, $languages): void {
+                                            $query->whereLike('attribute_data->name->value', '%'.$search.'%');
+                                            foreach ($languages as $language) {
+                                                $query->whereNull('attribute_data->name->value->'.$language);
+                                            }
+                                        });
+                                        foreach ($languages as $language) {
+                                            $query->orWhereLike('attribute_data->name->value->'.$language, '%'.$search.'%');
+                                        }
+                                    });
+                                }))
+                            ->limit(50)->get()
+                            ->mapWithKeys(fn (ProductVariant $variant): array => [$variant->id => $variant->getDescription().' — '.$variant->sku.' '.$variant->getOption()])->all();
+                    })
+                    ->getOptionLabelUsing(function ($value): ?string {
+                        $variant = ProductVariant::query()->with(['product', 'values'])->find($value);
+
+                        return $variant ? $variant->getDescription().' — '.$variant->sku.' '.$variant->getOption() : null;
+                    }),
+                TextInput::make('quantity')->label('Cantidad')->integer()->minValue(1)->maxValue(10000)->required(),
+                TextInput::make('unit_price')->label('Precio unitario sin IVA (€)')->required(),
+            ])->columns(3),
+            TextInput::make('shipping_amount')->label('Portes sin IVA (€)')->required()->default('0'),
+            TextInput::make('vat_percent')->label('IVA (%)')->required()->default('21'),
+            Textarea::make('message')->label('Condiciones')->maxLength(5000),
+        ];
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
@@ -79,22 +126,40 @@ class DesignQuoteResource extends BaseResource
             SelectFilter::make('status')->label('Estado')->options(DesignQuote::STATUSES),
         ])->recordActions([
             Action::make('viewQuote')->label('Ver solicitud')->icon('heroicon-o-eye')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')
                 ->modalHeading(fn (DesignQuote $record): string => 'Solicitud #'.$record->id)
                 ->modalContent(function (DesignQuote $record) {
                     app(DesignQuotes::class)->authorizeStaff();
 
                     return view('design-quotes.admin-details', ['quote' => $record]);
                 })->modalSubmitAction(false)->modalCancelActionLabel('Cerrar'),
-            Action::make('downloadDesign')->label('Descargar diseño')->schema([
-                Select::make('image')->label('Imagen')->required()->options(fn (DesignQuote $record): array => collect($record->images)
-                    ->mapWithKeys(fn (array $image, int $index): array => [$index => 'Imagen '.($index + 1).' — '.$image['name']])->all()),
-            ])->action(function (DesignQuote $record, array $data) {
-                $quotes = app(DesignQuotes::class);
-                $quotes->authorizeStaff();
-                $path = $quotes->imagePath($record, (int) $data['image']);
+            Action::make('editManualDraft')->label('Editar borrador')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->status === 'draft')
+                ->fillForm(fn (DesignQuote $record): array => [
+                    'name' => $record->name, 'email' => $record->email, 'phone' => $record->phone,
+                    'message' => $record->message,
+                    'vat_percent' => number_format($record->vat_basis_points / 100, 2, '.', ''),
+                    'shipping_amount' => number_format($record->shipping_amount / 100, 2, '.', ''),
+                    'items' => collect($record->garments)->map(fn (array $item): array => [
+                        'variant_id' => $item['variant_id'], 'quantity' => $item['quantity'],
+                        'unit_price' => number_format($item['unit_price'] / 100, 2, '.', ''),
+                    ])->all(),
+                ])->schema(self::manualDraftSchema())
+                ->action(function (DesignQuote $record, array $data): void {
+                    app(ManualQuoteDrafts::class)->save($data, $record);
+                    Notification::make()->success()->title('Borrador actualizado')->send();
+                }),
+            Action::make('downloadDesign')->label('Descargar diseño')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')->schema([
+                    Select::make('image')->label('Imagen')->required()->options(fn (DesignQuote $record): array => collect($record->images)
+                        ->mapWithKeys(fn (array $image, int $index): array => [$index => 'Imagen '.($index + 1).' — '.$image['name']])->all()),
+                ])->action(function (DesignQuote $record, array $data) {
+                    $quotes = app(DesignQuotes::class);
+                    $quotes->authorizeStaff();
+                    $path = $quotes->imagePath($record, (int) $data['image']);
 
-                return Storage::disk('local')->download($path, 'diseno-'.((int) $data['image'] + 1).'.'.pathinfo($path, PATHINFO_EXTENSION));
-            }),
+                    return Storage::disk('local')->download($path, 'diseno-'.((int) $data['image'] + 1).'.'.pathinfo($path, PATHINFO_EXTENSION));
+                }),
             Action::make('issueQuote')->label('Enviar presupuesto')
                 ->visible(fn (DesignQuote $record): bool => in_array($record->status, ['requested', 'reviewing', 'quoted'], true))
                 ->schema([
@@ -119,6 +184,7 @@ class DesignQuoteResource extends BaseResource
                     Notification::make()->success()->title('Presupuesto enviado al cliente')->send();
                 }),
             Action::make('resendQuote')->label('Reenviar correo')->requiresConfirmation()
+                ->visible(fn (DesignQuote $record): bool => $record->status !== 'draft')
                 ->action(function (DesignQuote $record, Action $action): void {
                     $quotes = app(DesignQuotes::class);
                     $quotes->authorizeStaff();

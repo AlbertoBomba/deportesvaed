@@ -16,6 +16,7 @@ class DesignQuote extends Model
     use HasFactory;
 
     public const STATUSES = [
+        'draft' => 'Borrador',
         'requested' => 'Solicitud recibida',
         'reviewing' => 'En revisión',
         'quoted' => 'Presupuesto disponible',
@@ -34,6 +35,7 @@ class DesignQuote extends Model
             'garments' => 'array',
             'images' => 'array',
             'total_amount' => 'integer',
+            'shipping_amount' => 'integer',
             'vat_basis_points' => 'integer',
             'revision' => 'integer',
             'offered_at' => 'datetime',

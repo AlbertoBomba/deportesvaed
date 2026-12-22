@@ -16,6 +16,7 @@ class DesignQuoteController extends Controller
 {
     public function show(DesignQuote $quotation): Response
     {
+        abort_if($quotation->status === 'draft', 404);
         $quotation->load('order');
 
         return response()->view('design-quotes.show', [

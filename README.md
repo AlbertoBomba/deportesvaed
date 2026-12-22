@@ -120,6 +120,10 @@ carrito ni un pedido.
 En Lunar, **Ventas > Presupuestos** permite revisar solicitudes, descargar
 imágenes privadas, marcar en revisión, cerrar y enviar o reenviar presupuestos.
 El acceso requiere el permiso existente `sales:manage-orders`.
+También permite guardar y editar borradores creados desde el panel, con variantes
+buscadas por nombre o SKU, precios unitarios sin IVA, portes sin IVA y un único porcentaje
+de IVA. Estos borradores aún no se pueden enviar ni aceptar; el flujo de
+solicitudes de diseño anterior sigue disponible.
 Al enviar, introduce el importe final con IVA y envío incluidos, el porcentaje
 de IVA aplicable al presupuesto completo y las condiciones del diseño/entrega.
 No se suma el IVA al importe introducido. El envío se incluye en el precio
