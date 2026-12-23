@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DesignQuoteController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Livewire\CategoryLandingPage;
 use App\Livewire\CheckoutPage;
 use App\Livewire\CheckoutSuccessPage;
@@ -24,6 +25,7 @@ Route::get('/products/{slug}', ProductPage::class)->name('product.view');
 Route::get('/search', SearchPage::class)->name('search.view');
 Route::get('/checkout', CheckoutPage::class)->name('checkout.view');
 Route::get('/checkout/success', CheckoutSuccessPage::class)->name('checkout-success.view');
+Route::post('/stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
 Route::view('/aviso-legal', 'pages.legal.legal-notice')->name('legal-notice.view');
 Route::view('/politica-de-privacidad', 'pages.legal.privacy-policy')->name('privacy-policy.view');
 Route::view('/politica-de-cookies', 'pages.legal.cookie-policy')->name('cookie-policy.view');

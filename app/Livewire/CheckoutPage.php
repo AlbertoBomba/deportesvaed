@@ -3,6 +3,9 @@
 namespace App\Livewire;
 
 use App\Support\ProductPersonalization;
+use App\Support\StripeCheckout;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -18,6 +21,7 @@ use Lunar\Facades\Payments;
 use Lunar\Facades\ShippingManifest;
 use Lunar\Models\Cart;
 use Lunar\Models\Country;
+use Lunar\Models\Order;
 use RuntimeException;
 
 class CheckoutPage extends Component
@@ -139,7 +143,7 @@ class CheckoutPage extends Component
         $this->determineCheckoutStep();
     }
 
-    public function checkout(): void
+    public function checkout(StripeCheckout $stripeCheckout): void
     {
         $cart = $this->cart;
         abort_unless($cart && $cart->lines->isNotEmpty(), 404);
@@ -152,7 +156,7 @@ class CheckoutPage extends Component
         }
 
         try {
-            $orderId = DB::transaction(function () use ($cart): int {
+            $checkout = DB::transaction(function () use ($cart, $stripeCheckout): array {
                 $cart = Cart::query()->lockForUpdate()->findOrFail($cart->id);
                 abort_if($cart->completedOrders()->exists(), 409);
 
@@ -171,13 +175,22 @@ class CheckoutPage extends Component
                 }
 
                 $this->validate([
-                    'paymentMethod' => ['required', Rule::in(['bank-transfer'])],
+                    'paymentMethod' => ['required', Rule::in(['bank-transfer', 'stripe'])],
                 ]);
+
+                if ($this->paymentMethod === 'stripe' && ! $stripeCheckout->isConfigured()) {
+                    throw ValidationException::withMessages([
+                        'paymentMethod' => 'El pago con tarjeta no está disponible en este momento. Contacta con la tienda.',
+                    ]);
+                }
 
                 $accountHolder = trim((string) config('lunar.payments.types.bank-transfer.account_holder'));
                 $iban = trim((string) config('lunar.payments.types.bank-transfer.iban'));
 
-                if ($accountHolder === '' || $iban === '') {
+                if (
+                    $this->paymentMethod === 'bank-transfer'
+                    && ($accountHolder === '' || $iban === '')
+                ) {
                     throw ValidationException::withMessages([
                         'checkout' => 'La transferencia bancaria no está disponible en este momento. Contacta con la tienda.',
                     ]);
@@ -196,6 +209,15 @@ class CheckoutPage extends Component
                 ]));
 
                 $order = $cart->createOrder();
+
+                if ($this->paymentMethod === 'stripe') {
+                    $order->update([
+                        'meta' => array_merge((array) $order->meta, ['payment_method' => 'stripe']),
+                    ]);
+
+                    return ['order_id' => $order->id, 'payment_method' => 'stripe'];
+                }
+
                 $payment = Payments::driver('bank-transfer')->order($order)->withData([
                     'meta' => [
                         'payment_method' => 'bank-transfer',
@@ -209,10 +231,43 @@ class CheckoutPage extends Component
                     ]);
                 }
 
-                return $payment->orderId;
+                return ['order_id' => $payment->orderId, 'payment_method' => 'bank-transfer'];
             });
         } catch (CartException $exception) {
             $this->addError('checkout', $exception->getMessage());
+
+            return;
+        }
+
+        $orderId = $checkout['order_id'];
+
+        if ($checkout['payment_method'] === 'stripe') {
+            try {
+                $order = Order::query()->findOrFail($orderId);
+                $session = $stripeCheckout->createSession($order);
+                $meta = (array) $order->meta;
+                $meta['payment_method'] = 'stripe';
+                $meta['stripe'] = [
+                    'checkout_session_id' => $session['id'],
+                    'checkout_url' => $session['url'],
+                    'expires_at' => $session['expires_at'],
+                ];
+
+                $order->update([
+                    'status' => 'awaiting-payment',
+                    'placed_at' => now(),
+                    'meta' => $meta,
+                ]);
+            } catch (ConnectionException|RequestException $exception) {
+                report($exception);
+                $this->addError('checkout', 'No se pudo iniciar el pago con tarjeta. Inténtalo de nuevo.');
+
+                return;
+            }
+
+            session()->put('storefront.order_id', $orderId);
+            CartSession::forget(delete: false);
+            $this->redirect($session['url']);
 
             return;
         }

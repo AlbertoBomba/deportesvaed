@@ -18,11 +18,14 @@ use DOMXPath;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\Components\OrderItemsTable;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\EditProduct;
@@ -1924,7 +1927,7 @@ class StorefrontTest extends TestCase
             ->assertSet('currentStep', 4)
             ->assertSee('Transferencia bancaria')
             ->assertSee('Tarjeta bancaria')
-            ->assertSee('Próximamente disponible.')
+            ->assertSee('Configura las claves de Stripe para activar el pago con tarjeta.')
             ->call('checkout')->assertHasNoErrors()
             ->assertRedirect(route('checkout-success.view'));
 
@@ -1975,10 +1978,88 @@ class StorefrontTest extends TestCase
 
         Livewire::test(CheckoutPage::class)
             ->set('billing', $this->address())->call('saveAddress', 'billing')
-            ->set('paymentMethod', 'redsys')->call('checkout')
+            ->set('paymentMethod', 'stripe')->call('checkout')
             ->assertHasErrors('paymentMethod');
 
         $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    public function test_stripe_checkout_creates_a_pending_order_and_redirects_to_stripe(): void
+    {
+        $order = $this->startStripeCheckout();
+
+        $this->assertSame('awaiting-payment', $order->status);
+        $this->assertNotNull($order->placed_at);
+        $this->assertSame('stripe', data_get($order->meta, 'payment_method'));
+        $this->assertSame('cs_test_checkout', data_get($order->meta, 'stripe.checkout_session_id'));
+        $this->assertSame(2000, $order->total->value);
+        $this->assertSame($order->id, session('storefront.order_id'));
+
+        Http::assertSent(function (Request $request) use ($order): bool {
+            $data = $request->data();
+
+            return $request->url() === 'https://api.stripe.com/v1/checkout/sessions'
+                && $request->hasHeader('Idempotency-Key')
+                && $request->hasHeader('Stripe-Version', '2026-12-16.endive')
+                && $data['mode'] === 'payment'
+                && ($data['allowed_payment_method_types'] ?? null) === ['card']
+                && ! array_key_exists('payment_method_types', $data)
+                && $data['line_items'][0]['price_data']['currency'] === 'eur'
+                && (int) $data['line_items'][0]['price_data']['unit_amount'] === 2000
+                && $data['metadata']['order_id'] === (string) $order->id;
+        });
+    }
+
+    public function test_stripe_webhook_marks_the_order_paid_once_and_rejects_invalid_signatures(): void
+    {
+        $order = $this->startStripeCheckout();
+        $event = [
+            'id' => 'evt_test_checkout',
+            'type' => 'checkout.session.completed',
+            'data' => [
+                'object' => [
+                    'object' => 'checkout.session',
+                    'id' => 'cs_test_checkout',
+                    'mode' => 'payment',
+                    'payment_status' => 'paid',
+                    'livemode' => false,
+                    'amount_total' => 2000,
+                    'currency' => 'eur',
+                    'payment_intent' => 'pi_test_checkout',
+                    'metadata' => ['order_id' => (string) $order->id],
+                ],
+            ],
+        ];
+
+        $timestamp = now()->timestamp;
+        $payload = json_encode($event, JSON_THROW_ON_ERROR);
+        $signature = 't='.$timestamp.',v1='.str_repeat('0', 64);
+
+        $this->postStripeWebhook($payload, $signature)->assertStatus(400);
+        $this->assertSame('awaiting-payment', $order->fresh()->status);
+        $this->assertDatabaseCount('lunar_transactions', 0);
+
+        $event['data']['object']['amount_total'] = 1999;
+        $this->postStripeWebhook(json_encode($event, JSON_THROW_ON_ERROR))->assertStatus(400);
+        $this->assertSame('awaiting-payment', $order->fresh()->status);
+
+        $event['data']['object']['amount_total'] = 2000;
+        $payload = json_encode($event, JSON_THROW_ON_ERROR);
+        $this->postStripeWebhook($payload)->assertNoContent();
+        $order->update(['status' => 'dispatched']);
+        $this->postStripeWebhook($payload)->assertNoContent();
+
+        $this->assertSame('dispatched', $order->fresh()->status);
+        $this->assertDatabaseCount('lunar_transactions', 1);
+        $this->assertDatabaseHas('lunar_transactions', [
+            'order_id' => $order->id,
+            'driver' => 'stripe',
+            'reference' => 'pi_test_checkout',
+            'type' => 'capture',
+            'amount' => 2000,
+            'success' => true,
+        ]);
+        $this->get('/checkout/success')->assertOk()->assertSee('Pago recibido');
     }
 
     #[TestWith(['account_holder'])]
@@ -2047,6 +2128,52 @@ class StorefrontTest extends TestCase
         TaxZone::factory()->create([
             'default' => true, 'zone_type' => 'country', 'price_display' => 'tax_inclusive',
         ]);
+    }
+
+    private function startStripeCheckout(): Order
+    {
+        $this->prepareStorefront();
+        config([
+            'services.stripe.secret' => 'sk_test_checkout',
+            'services.stripe.webhook_secret' => 'whsec_checkout',
+        ]);
+        Http::fake([
+            'https://api.stripe.com/v1/checkout/sessions' => Http::response([
+                'id' => 'cs_test_checkout',
+                'url' => 'https://checkout.stripe.test/session',
+                'expires_at' => now()->addHour()->timestamp,
+            ]),
+        ]);
+
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        CartSession::manager()->add($variant);
+
+        Livewire::test(CheckoutPage::class)
+            ->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->set('paymentMethod', 'stripe')
+            ->call('checkout')
+            ->assertHasNoErrors()
+            ->assertRedirect('https://checkout.stripe.test/session');
+
+        return Order::query()->sole();
+    }
+
+    private function postStripeWebhook(string $payload, ?string $signature = null): TestResponse
+    {
+        if ($signature === null) {
+            $timestamp = now()->timestamp;
+            $signature = 't='.$timestamp.',v1='.hash_hmac(
+                'sha256',
+                "{$timestamp}.{$payload}",
+                (string) config('services.stripe.webhook_secret'),
+            );
+        }
+
+        return $this->call('POST', '/stripe/webhook', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => $signature,
+        ], $payload);
     }
 
     private function variant(string $name = 'Running shoes'): ProductVariant
