@@ -12,6 +12,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\Transport\SesTransport;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -42,6 +43,17 @@ use Tests\TestCase;
 class DesignQuoteTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_amazon_ses_mail_transport_can_be_initialized(): void
+    {
+        config([
+            'services.ses.key' => 'test-key',
+            'services.ses.secret' => 'test-secret',
+            'services.ses.region' => 'eu-west-1',
+        ]);
+
+        $this->assertInstanceOf(SesTransport::class, Mail::mailer('ses')->getSymfonyTransport());
+    }
 
     public function test_custom_design_requests_save_private_images_and_send_a_tracking_link_without_a_purchase(): void
     {

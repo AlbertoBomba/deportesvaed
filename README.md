@@ -187,10 +187,15 @@ real y los datos de transferencia bancaria. Los correos se envían de forma
 síncrona, sin requerir un worker. Si falla el transporte, la solicitud/presupuesto
 permanece guardado y se muestra un aviso para reenviarlo.
 Los transportes `log` y `array` no envían correo; tampoco utilices un transporte
-compuesto que los incluya como respaldo para presupuestos. Configura en el `.env`
-del servidor `MAIL_MAILER=smtp` y los valores `MAIL_HOST`, `MAIL_PORT`,
+compuesto que los incluya como respaldo para presupuestos. Si usas SMTP, configura
+en el `.env` del servidor `MAIL_MAILER=smtp` y los valores `MAIL_HOST`, `MAIL_PORT`,
 `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME` y `MAIL_FROM_ADDRESS` que facilite
-tu proveedor. No compartas la contraseña ni la subas al repositorio. Después
+tu proveedor. Si usas Amazon SES, instala las dependencias del `composer.lock`,
+configura `MAIL_MAILER=ses`, `AWS_DEFAULT_REGION`, `MAIL_FROM_ADDRESS` y las
+credenciales `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` o un rol de IAM.
+Verifica el remitente en SES. Si la cuenta sigue en el sandbox de SES, también
+debes verificar los destinatarios o solicitar acceso de producción.
+No compartas las credenciales ni las subas al repositorio. Después
 ejecuta `php8.4 artisan config:clear --no-interaction` y usa **Reenviar correo**
 en el presupuesto. La aceptación del mensaje por el servidor no garantiza su
 entrega final: comprueba también la bandeja de spam y posibles rebotes. Las fechas
