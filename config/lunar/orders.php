@@ -92,6 +92,14 @@ return [
             'favourite' => true,
         ],
 
+        'payment-review' => [
+            'label' => 'Pago recibido; revisión necesaria',
+            'color' => '#D97706',
+            'mailers' => [],
+            'notifications' => [],
+            'favourite' => true,
+        ],
+
         'dispatched' => [
             'label' => 'Enviado',
             'mailers' => [],

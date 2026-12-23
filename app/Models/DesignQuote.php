@@ -20,6 +20,8 @@ class DesignQuote extends Model
         'requested' => 'Solicitud recibida',
         'reviewing' => 'En revisión',
         'quoted' => 'Presupuesto disponible',
+        'collecting' => 'Pendiente de pagos',
+        'payment_review' => 'Pagos en revisión',
         'accepted' => 'Aceptado',
         'rejected' => 'Rechazado por el cliente',
         'closed' => 'Cerrado',
@@ -27,7 +29,7 @@ class DesignQuote extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['token', 'images'];
+    protected $hidden = ['token', 'images', 'payment_address'];
 
     protected function casts(): array
     {
@@ -41,6 +43,9 @@ class DesignQuote extends Model
             'offered_at' => 'datetime',
             'emailed_at' => 'datetime',
             'accepted_at' => 'datetime',
+            'payment_address' => 'array',
+            'payment_deadline' => 'datetime',
+            'payment_review_notified_at' => 'datetime',
         ];
     }
 

@@ -25,7 +25,8 @@ class DesignQuoteMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Presupuesto de diseño #'.$this->quote->id.' — '.DesignQuote::STATUSES[$this->quote->status],
+            subject: ($this->quote->origin === 'manual' ? 'Presupuesto #' : 'Presupuesto de diseño #')
+                .$this->quote->id.' — '.DesignQuote::STATUSES[$this->quote->status],
         );
     }
 

@@ -467,6 +467,7 @@ class DesignQuoteTest extends TestCase
     {
         config([
             'scout.driver' => null,
+            'mail.default' => 'smtp',
             'lunar.payments.types.bank-transfer.account_holder' => 'Tienda de prueba',
             'lunar.payments.types.bank-transfer.iban' => 'ES00 0000 0000 0000 0000 0000',
         ]);

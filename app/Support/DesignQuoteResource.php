@@ -16,6 +16,7 @@ use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\ManageOrder;
@@ -122,14 +123,28 @@ class DesignQuoteResource extends BaseResource
             TextColumn::make('phone')->label('Teléfono'),
             TextColumn::make('units')->label('Unidades')->getStateUsing(fn (DesignQuote $record): int => collect($record->garments)->sum('quantity')),
             TextColumn::make('total_amount')->label('Importe final')->formatStateUsing(fn (DesignQuote $record): string => $record->formattedTotal()),
-            TextColumn::make('emailed_at')->label('Último correo enviado')->dateTime('d/m/Y H:i')->placeholder('Sin enviar'),
+            TextColumn::make('emailed_at')->label('Último envío aceptado')->dateTime('d/m/Y H:i')->placeholder('Sin enviar'),
         ])->filters([
             SelectFilter::make('status')->label('Estado')->options(DesignQuote::STATUSES),
         ])->recordActions([
-            Action::make('viewPaymentStatus')->label('Enlace provisional de pagos')->icon('heroicon-o-link')
+            Action::make('viewPaymentStatus')->label('Estado de pagos')->icon('heroicon-o-link')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual')
                 ->url(fn (DesignQuote $record): string => URL::signedRoute('design-quotes.payment-status', ['quotation' => $record->id]))
                 ->openUrlInNewTab(),
+            Action::make('viewManualPayments')->label('Detalle de pagos')->icon('heroicon-o-banknotes')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->payment_method !== null)
+                ->modalHeading(fn (DesignQuote $record): string => 'Pagos del presupuesto #'.$record->id)
+                ->modalContent(function (DesignQuote $record) {
+                    app(DesignQuotes::class)->authorizeStaff();
+
+                    return view('design-quotes.admin-payments', [
+                        'quote' => $record,
+                        'shares' => DB::table('manual_quote_shares')->where('design_quote_id', $record->id)->orderBy('id')->get(),
+                        'attempts' => DB::table('manual_quote_payment_attempts')
+                            ->whereIn('manual_quote_share_id', DB::table('manual_quote_shares')->where('design_quote_id', $record->id)->select('id'))
+                            ->orderBy('id')->get()->groupBy('manual_quote_share_id'),
+                    ]);
+                })->modalSubmitAction(false)->modalCancelActionLabel('Cerrar'),
             Action::make('viewQuote')->label('Ver solicitud')->icon('heroicon-o-eye')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')
                 ->modalHeading(fn (DesignQuote $record): string => 'Solicitud #'.$record->id)
@@ -154,6 +169,38 @@ class DesignQuoteResource extends BaseResource
                     app(ManualQuoteDrafts::class)->save($data, $record);
                     Notification::make()->success()->title('Borrador actualizado')->send();
                 }),
+            Action::make('sendManualQuote')->label('Enviar presupuesto')->requiresConfirmation()
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->status === 'draft')
+                ->action(function (DesignQuote $record, Action $action): void {
+                    $record = app(ManualQuotePayments::class)->issue($record);
+                    try {
+                        app(DesignQuotes::class)->sendUpdate($record);
+                    } catch (TransportExceptionInterface $exception) {
+                        report($exception);
+                        Notification::make()->danger()->title('Presupuesto guardado, correo no enviado')
+                            ->body('Revisa la configuración y utiliza «Reenviar correo».')->send();
+                        $action->halt();
+                    }
+                    Notification::make()->success()->title('Correo aceptado por el servidor de envío')->send();
+                }),
+            Action::make('markSharePaid')->label('Marcar participación pagada')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual'
+                    && $record->payment_method === 'shared' && $record->status === 'collecting')
+                ->schema([
+                    Select::make('share_id')->label('Participante')->required()
+                        ->options(fn (DesignQuote $record): array => DB::table('manual_quote_shares')
+                            ->where('design_quote_id', $record->id)->whereNull('paid_at')->orderBy('id')
+                            ->get()->mapWithKeys(fn ($share): array => [
+                                $share->id => $share->participant.' — '.number_format($share->amount / 100, 2, ',', '.').' €',
+                            ])->all()),
+                ])->requiresConfirmation()->action(function (DesignQuote $record, array $data): void {
+                    app(ManualQuotePayments::class)->markManual($record, (int) $data['share_id']);
+                    if ($record->fresh()->status === 'payment_review') {
+                        Notification::make()->warning()->title('Pago registrado; presupuesto pendiente de revisión')->send();
+                    } else {
+                        Notification::make()->success()->title('Pago manual registrado')->send();
+                    }
+                }),
             Action::make('downloadDesign')->label('Descargar diseño')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')->schema([
                     Select::make('image')->label('Imagen')->required()->options(fn (DesignQuote $record): array => collect($record->images)
@@ -166,7 +213,7 @@ class DesignQuoteResource extends BaseResource
                     return Storage::disk('local')->download($path, 'diseno-'.((int) $data['image'] + 1).'.'.pathinfo($path, PATHINFO_EXTENSION));
                 }),
             Action::make('issueQuote')->label('Enviar presupuesto')
-                ->visible(fn (DesignQuote $record): bool => in_array($record->status, ['requested', 'reviewing', 'quoted'], true))
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design' && in_array($record->status, ['requested', 'reviewing', 'quoted'], true))
                 ->schema([
                     TextInput::make('total_amount')->label('Importe final (€), con IVA y envío incluidos')->required()
                         ->default(fn (DesignQuote $record): ?string => $record->total_amount === null ? null : number_format($record->total_amount / 100, 2, '.', '')),
@@ -186,7 +233,7 @@ class DesignQuoteResource extends BaseResource
                             ->body('El presupuesto ya está disponible en el enlace privado. Revisa el correo y utiliza «Reenviar correo».')->send();
                         $action->halt();
                     }
-                    Notification::make()->success()->title('Presupuesto enviado al cliente')->send();
+                    Notification::make()->success()->title('Correo aceptado por el servidor de envío')->send();
                 }),
             Action::make('resendQuote')->label('Reenviar correo')->requiresConfirmation()
                 ->visible(fn (DesignQuote $record): bool => $record->status !== 'draft')
@@ -200,13 +247,13 @@ class DesignQuoteResource extends BaseResource
                         Notification::make()->danger()->title('No se ha podido enviar el correo')->body('Revisa la configuración de correo y vuelve a intentarlo.')->send();
                         $action->halt();
                     }
-                    Notification::make()->success()->title('Correo enviado')->send();
+                    Notification::make()->success()->title('Correo aceptado por el servidor de envío')->send();
                 }),
             Action::make('reviewQuote')->label('Marcar en revisión')
-                ->visible(fn (DesignQuote $record): bool => in_array($record->status, ['requested', 'quoted'], true))
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design' && in_array($record->status, ['requested', 'quoted'], true))
                 ->requiresConfirmation()->action(fn (DesignQuote $record) => app(DesignQuotes::class)->changeStatus($record, 'reviewing')),
             Action::make('closeQuote')->label('Cerrar solicitud')->color('danger')
-                ->visible(fn (DesignQuote $record): bool => in_array($record->status, ['requested', 'reviewing', 'quoted'], true))
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design' && in_array($record->status, ['requested', 'reviewing', 'quoted'], true))
                 ->requiresConfirmation()->action(fn (DesignQuote $record) => app(DesignQuotes::class)->changeStatus($record, 'closed')),
             Action::make('viewOrder')->label('Ver pedido')->visible(fn (DesignQuote $record): bool => $record->order_id !== null)
                 ->url(fn (DesignQuote $record): string => ManageOrder::getUrl(['record' => $record->order_id])),

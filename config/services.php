@@ -41,4 +41,6 @@ return [
         'test_mode' => env('STRIPE_TEST_MODE', true),
     ],
 
+    'quote_alert_email' => env('QUOTE_ALERT_EMAIL'),
+
 ];

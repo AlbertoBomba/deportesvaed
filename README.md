@@ -47,9 +47,10 @@ Para desarrollo de estilos tambien puedes usar `npm run dev`.
   en el entorno antes de aceptar pedidos; el cliente verá los datos, el importe
   y la referencia al confirmar. Comprueba la transferencia y actualiza el estado
   manualmente en Lunar. No se envían instrucciones por correo automáticamente.
-- La opción de tarjeta se muestra deshabilitada. Redsys aún no está integrado:
-  hará falta contratar y configurar el TPV, implementar la redirección y verificar
-  las notificaciones firmadas antes de aceptar pagos.
+- La tarjeta utiliza Stripe Checkout. Configura `STRIPE_SECRET_KEY`,
+  `STRIPE_WEBHOOK_SECRET` y `STRIPE_TEST_MODE` según el entorno, y registra el
+  webhook `/stripe/webhook` para `checkout.session.completed`. Comprueba primero
+  el flujo completo en modo de pruebas.
 - Los envios usan el complemento oficial `lunarphp/table-rate-shipping` y
   `ShippingManifest`. Por seguridad esta desactivado hasta preparar su base de
   datos: con la tienda en mantenimiento, configura
@@ -122,21 +123,19 @@ imágenes privadas, marcar en revisión, cerrar y enviar o reenviar presupuestos
 El acceso requiere el permiso existente `sales:manage-orders`.
 También permite guardar y editar borradores creados desde el panel, con variantes
 buscadas por nombre o SKU, precios unitarios sin IVA, portes sin IVA y un único porcentaje
-de IVA. Estos borradores aún no se pueden enviar ni aceptar; el flujo de
-solicitudes de diseño anterior sigue disponible.
-El listado ofrece un enlace provisional de pagos para cada borrador manual.
-La página no muestra datos del cliente ni estados de pago y no permite pagar:
-la gestión de pagos todavía no está disponible.
-Al enviar, introduce el importe final con IVA y envío incluidos, el porcentaje
+de IVA. Utiliza **Enviar presupuesto** para enviar el enlace privado al cliente.
+El flujo de solicitudes de diseño anterior sigue disponible.
+
+Para solicitudes de diseño, al enviar introduce el importe final con IVA y envío incluidos, el porcentaje
 de IVA aplicable al presupuesto completo y las condiciones del diseño/entrega.
 No se suma el IVA al importe introducido. El envío se incluye en el precio
 presupuestado, sin un recargo de transporte independiente.
 
-El cliente recibe un enlace privado para consultar el estado, aceptar o
+En ambos casos, el cliente recibe un enlace privado para consultar el estado, aceptar o
 rechazar. Quien tenga ese enlace puede gestionar el presupuesto: no lo publiques
 ni lo compartas. Al aceptar, el cliente proporciona una dirección común de envío
-y facturación y se crea un pedido Lunar por el importe exacto acordado, pendiente
-de transferencia. Las líneas reparten el importe y el IVA entre las prendas,
+y facturación. En el flujo de diseño se crea un pedido Lunar por el importe exacto
+acordado, pendiente de transferencia. Sus líneas reparten el importe y el IVA entre las prendas,
 conservando los céntimos. No se aplican precios de catálogo ni descuentos al
 presupuesto. Se comprueban las existencias al aceptar; solicitar presupuesto no
 reserva stock. El carrito habitual del cliente no se modifica.
@@ -144,17 +143,58 @@ Las revisiones anteriores no pueden aceptarse y repetir la aceptación no crea
 otro pedido. Para comprobar el pago y gestionar el envío, abre el pedido desde
 el presupuesto y actualiza su estado en Lunar; el cliente lo verá en su enlace.
 
-Después de subir el código y compilar los recursos, ejecuta en el servidor:
+Los presupuestos manuales permiten transferencia, tarjeta o pago compartido.
+En transferencia y tarjeta individual se crea el pedido al aceptar. Stripe
+confirma el pago con el webhook, no con la simple vuelta del navegador.
+En pago compartido, el cliente indica participantes y plazo; el total se divide
+en partes iguales y los céntimos sobrantes se asignan a las primeras partes.
+El enlace **Estado de pagos** se puede compartir: muestra números de participación
+pero no el nombre ni los datos del cliente. El enlace privado muestra qué nombre
+corresponde a cada número. Cada pago con tarjeta debe ser de al menos 0,50 €.
+
+El pedido compartido se crea solo después de confirmar todos los pagos. No se
+reserva stock. Si vence el plazo, llega una confirmación tardía o falta stock,
+el presupuesto queda en **Pagos en revisión** y se conserva el registro de los
+pagos; no se efectúan devoluciones automáticas. El personal puede registrar un
+pago manual desde Lunar, siempre que no exista una sesión de Stripe sin resolver
+para esa participación. **Detalle de pagos** muestra los intentos y el motivo de
+revisión. Las sesiones caducadas solo se sustituyen después de comprobar en
+Stripe que han caducado sin pago. Los avisos administrativos requieren
+`QUOTE_ALERT_EMAIL`; sin este dato no se aceptan pagos de presupuestos con tarjeta.
+Las revisiones no se reanudan automáticamente: resuélvelas manualmente en Stripe
+y Lunar. Los nombres de participantes y los intentos de pago permanecen en la
+base de datos; define un plazo de conservación y un procedimiento de eliminación.
+
+Tras subir el código, si ya se ejecutaron las migraciones anteriores de
+presupuestos, aplica únicamente la nueva migración y limpia la caché:
 
 ```sh
-php8.4 artisan migrate --force --no-interaction
+php8.4 artisan migrate --path=database/migrations/2026_12_23_140901_create_manual_quote_payments.php --force --no-interaction
 php8.4 artisan optimize:clear --no-interaction
 ```
+
+Configura el scheduler para ejecutar `php8.4 artisan schedule:run` cada minuto
+desde el directorio de la aplicación. La tarea `quotes:check-payments` detecta
+vencimientos e intentos sin resolver y envía los avisos a `QUOTE_ALERT_EMAIL`.
+También consulta las sesiones Stripe caducadas para recuperar confirmaciones de
+pago que todavía no hayan llegado mediante webhook.
+Supervisa los errores del scheduler y del correo; si falla un aviso, se vuelve
+a intentar en la siguiente ejecución. No ejecutes una migración en producción
+sin una copia de seguridad y sin comprobar antes el entorno.
 
 Configura `APP_URL` con el dominio público correcto, un transportador de correo
 real y los datos de transferencia bancaria. Los correos se envían de forma
 síncrona, sin requerir un worker. Si falla el transporte, la solicitud/presupuesto
 permanece guardado y se muestra un aviso para reenviarlo.
+Los transportes `log` y `array` no envían correo; tampoco utilices un transporte
+compuesto que los incluya como respaldo para presupuestos. Configura en el `.env`
+del servidor `MAIL_MAILER=smtp` y los valores `MAIL_HOST`, `MAIL_PORT`,
+`MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SCHEME` y `MAIL_FROM_ADDRESS` que facilite
+tu proveedor. No compartas la contraseña ni la subas al repositorio. Después
+ejecuta `php8.4 artisan config:clear --no-interaction` y usa **Reenviar correo**
+en el presupuesto. La aceptación del mensaje por el servidor no garantiza su
+entrega final: comprueba también la bandeja de spam y posibles rebotes. Las fechas
+de envío guardadas antes de esta corrección pueden ser incorrectas.
 Configura PHP con `upload_max_filesize=12M` y `post_max_size=128M`, y el servidor
 web para aceptar esas peticiones: hasta 8 imágenes suman casi 96 MB más su
 sobrecarga. Una imagen de exactamente 12 MB no se admite. El límite temporal

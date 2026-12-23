@@ -122,6 +122,7 @@ class DesignQuotes
 
     public function sendUpdate(DesignQuote $quote): void
     {
+        app(QuoteMailDelivery::class)->ensureConfigured();
         Mail::to($quote->email)->send(new DesignQuoteMail($quote));
         $quote->update(['emailed_at' => now()]);
     }
@@ -269,7 +270,7 @@ class DesignQuotes
 
     private function assertEditable(DesignQuote $quote): void
     {
-        if (! in_array($quote->status, ['requested', 'reviewing', 'quoted'], true)) {
+        if ($quote->origin !== 'design' || ! in_array($quote->status, ['requested', 'reviewing', 'quoted'], true)) {
             throw ValidationException::withMessages(['quotation' => 'Este presupuesto ya no se puede modificar.']);
         }
     }

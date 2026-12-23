@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ManualQuotePayments;
 use App\Support\StripeCheckout;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -36,7 +37,6 @@ class StripeWebhookController extends Controller
             || ($session['object'] ?? null) !== 'checkout.session'
             || ($session['mode'] ?? null) !== 'payment'
             || ($session['payment_status'] ?? null) !== 'paid'
-            || ! is_int($orderId)
             || ! is_string($session['id'] ?? null)
             || ! is_string($paymentIntent)
             || ! is_int($session['amount_total'] ?? null)
@@ -54,6 +54,18 @@ class StripeWebhookController extends Controller
         }
 
         $eventId = $event['id'] ?? null;
+
+        if (data_get($session, 'metadata.manual_quote_share_id') !== null) {
+            if (! app(ManualQuotePayments::class)->receiveStripe($session, $eventId)) {
+                return response('Stripe Checkout Session does not match a quote payment.', 400);
+            }
+
+            return response()->noContent();
+        }
+
+        if (! is_int($orderId)) {
+            return response('Invalid Stripe Checkout Session.', 400);
+        }
 
         $orderWasUpdated = DB::transaction(function () use ($orderId, $paymentIntent, $session, $eventId): bool {
             $order = Order::query()->lockForUpdate()->find($orderId);
