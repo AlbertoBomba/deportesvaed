@@ -25,6 +25,7 @@ configurada. La integracion no cambia esa conexion.
 
 ```sh
 composer install
+php artisan filament:assets --no-interaction
 npm ci
 npm run build
 composer run dev
