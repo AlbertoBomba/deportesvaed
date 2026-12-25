@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\OrderStatusMail;
 use App\Mail\QuotePaymentReviewMail;
+use App\Mail\SharedQuoteUpdateMail;
 use App\Models\DesignQuote;
 use App\Support\DesignQuoteMail;
 use App\Support\ManageDesignQuotes;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -309,13 +311,13 @@ class ManualQuotePaymentsTest extends TestCase
         $this->get($url.'&participants=1')->assertForbidden();
         $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
         foreach ($shares->take(2) as $index => $share) {
-            $this->post($payments->shareUrl($quote, $share->id))->assertRedirectContains('checkout.stripe.com');
+            $this->post($payments->shareUrl($quote, $share->id), ['receipt_email' => "payer{$index}@example.test"])->assertRedirectContains('checkout.stripe.com');
             $attempt = DB::table('manual_quote_payment_attempts')->where('manual_quote_share_id', $share->id)->sole();
             $this->postWebhook($share, $attempt, $index + 1)->assertNoContent();
             $this->assertDatabaseCount('lunar_orders', 0);
             $this->assertDatabaseMissing('customer_confirmation_emails', ['type' => 'payment']);
         }
-        $payments->markManual($quote, $shares[2]->id);
+        $payments->markManual($quote, $shares[2]->id, 'carmen@example.test');
 
         $order = Order::query()->sole();
         $this->assertSame(4417, $order->total->value);
@@ -351,10 +353,118 @@ class ManualQuotePaymentsTest extends TestCase
         $share = DB::table('manual_quote_shares')->first();
 
         $this->get($quote->customerUrl())->assertSee($payments->statusUrl($quote, true));
-        $this->post($payments->shareUrl($quote, $share->id, true))->assertRedirectContains('checkout.stripe.com');
+        $this->post($payments->shareUrl($quote, $share->id, true), ['receipt_email' => 'payer@example.test'])->assertRedirectContains('checkout.stripe.com');
 
         Http::assertSent(fn (Request $request): bool => $request->data()['success_url'] === $payments->statusUrl($quote, true)
             && $request->data()['cancel_url'] === $payments->statusUrl($quote, true));
+    }
+
+    public function test_shared_payment_requires_a_receipt_email_and_keeps_attempts_bound_to_it(): void
+    {
+        $quote = $this->issued();
+        $this->fakeStripe();
+        $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
+        $payments = app(ManualQuotePayments::class);
+        $share = DB::table('manual_quote_shares')->first();
+        $status = $payments->statusUrl($quote, true);
+        $url = $payments->shareUrl($quote, $share->id, true);
+
+        $this->get($status)->assertOk()->assertSee('Camiseta')->assertSee('Tiempo de juego')
+            ->assertSee('Tu correo para el resguardo')->assertDontSee('ana@example.test')->assertDontSee($quote->token);
+        $this->from($status)->post($url, [])->assertSessionHasErrors('receipt_email');
+        $this->from($status)->post($url, ['receipt_email' => 'incorrecto'])->assertSessionHasErrors('receipt_email');
+        $this->post($url, ['receipt_email' => 'payer@example.test'])->assertRedirectContains('checkout.stripe.com');
+        $this->from($status)->post($url, ['receipt_email' => 'other@example.test'])->assertSessionHasErrors('payment');
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request->data()['customer_email'] === 'payer@example.test'
+            && $request->data()['payment_intent_data']['receipt_email'] === 'payer@example.test');
+        $this->travelTo(now()->addDays(7)->subMinutes(31));
+        $this->get($status)->assertDontSee('name="receipt_email"', false)->assertSee('Ya no queda tiempo suficiente');
+    }
+
+    public function test_deadline_notifies_payer_and_admin_and_allows_only_a_reconciled_partial_order(): void
+    {
+        $quote = $this->issued();
+        $this->fakeStripe();
+        Mail::fake();
+        $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 1]);
+        $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
+        $payments = app(ManualQuotePayments::class);
+        $this->post($payments->shareUrl($quote, $shares[0]->id), ['receipt_email' => 'payer@example.test']);
+        $attempt = DB::table('manual_quote_payment_attempts')->sole();
+        $this->postWebhook($shares[0], $attempt, 1)->assertNoContent();
+        $this->travel(2)->days();
+        $this->artisan('quotes:check-payments')->assertSuccessful();
+        $this->artisan('quotes:check-payments')->assertSuccessful();
+        $this->artisan('confirmations:send')->assertSuccessful();
+
+        Mail::assertSent(SharedQuoteUpdateMail::class, function (SharedQuoteUpdateMail $mail): bool {
+            if ($mail->kind !== 'admin') {
+                return false;
+            }
+            $mail->assertSeeInHtml('Camiseta')->assertSeeInHtml('Ana')->assertSeeInHtml('Luis');
+
+            return $mail->hasTo('gestion@vaed.es');
+        });
+        Mail::assertSent(SharedQuoteUpdateMail::class, fn (SharedQuoteUpdateMail $mail): bool => $mail->kind === 'deadline' && $mail->hasTo('payer@example.test'));
+        Mail::assertSent(SharedQuoteUpdateMail::class, 2);
+        $this->assertSame('payment_review', $quote->fresh()->status);
+        $data = ['items' => [['index' => 0, 'quantity' => 1, 'unit_price' => '18.26']], 'shipping_amount' => '0'];
+        $unresolvedId = DB::table('manual_quote_payment_attempts')->insertGetId([
+            'manual_quote_share_id' => $shares[1]->id,
+            'request_key' => (string) Str::uuid(),
+            'expires_at' => now(),
+            'status' => 'creating',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        try {
+            $payments->createPartialOrder($quote, $data);
+            $this->fail('No se puede tramitar mientras haya un intento sin resolver.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items', $exception->errors());
+        }
+        DB::table('manual_quote_payment_attempts')->where('id', $unresolvedId)->update(['status' => 'expired']);
+        try {
+            $payments->createPartialOrder($quote, [...$data, 'shipping_amount' => '1']);
+            $this->fail('El total debe coincidir con los pagos recibidos.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('items', $exception->errors());
+        }
+        auth()->shouldUse('staff');
+        Livewire::test(ManageDesignQuotes::class)
+            ->callAction(TestAction::make('createPartialOrder')->table($quote->fresh()), $data)
+            ->assertHasNoErrors();
+        $order = Order::query()->sole();
+        $this->assertSame(2209, $order->total->value);
+        $this->assertSame(1, $order->lines()->where('type', 'physical')->sum('quantity'));
+        $this->assertSame(2209, $order->transactions->sum('amount.value'));
+        $this->assertSame(4417, $quote->fresh()->total_amount);
+        $this->assertSame('accepted', $quote->fresh()->status);
+        $this->get($payments->statusUrl($quote, true))->assertSee('Pedido revisado por VAED')->assertSee('Total del pedido revisado')->assertSee('22,09 €');
+        $this->artisan('confirmations:send')->assertSuccessful();
+        Mail::assertSent(SharedQuoteUpdateMail::class, fn (SharedQuoteUpdateMail $mail): bool => $mail->kind === 'partial' && $mail->hasTo('payer@example.test'));
+    }
+
+    public function test_all_payers_receive_order_and_status_updates(): void
+    {
+        $quote = $this->issued();
+        $this->fakeStripe();
+        Mail::fake();
+        $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
+        foreach (DB::table('manual_quote_shares')->orderBy('id')->get() as $index => $share) {
+            $this->post(app(ManualQuotePayments::class)->shareUrl($quote, $share->id), ['receipt_email' => "player{$index}@example.test"]);
+            $attempt = DB::table('manual_quote_payment_attempts')->where('manual_quote_share_id', $share->id)->sole();
+            $this->postWebhook($share, $attempt, $index + 1)->assertNoContent();
+        }
+        $order = Order::query()->sole();
+        $this->artisan('confirmations:send')->assertSuccessful();
+        Mail::assertSent(SharedQuoteUpdateMail::class, fn (SharedQuoteUpdateMail $mail): bool => $mail->kind === 'completed' && $mail->hasTo('player0@example.test'));
+        Mail::assertSent(SharedQuoteUpdateMail::class, fn (SharedQuoteUpdateMail $mail): bool => $mail->kind === 'completed' && $mail->hasTo('player1@example.test'));
+        OrderStatusEmails::update(new Collection([$order]), ['status' => 'dispatched'], false);
+        $this->artisan('confirmations:send')->assertSuccessful();
+        Mail::assertSent(OrderStatusMail::class, fn (OrderStatusMail $mail): bool => $mail->hasTo('player0@example.test'));
+        Mail::assertSent(OrderStatusMail::class, fn (OrderStatusMail $mail): bool => $mail->hasTo('player1@example.test'));
     }
 
     public function test_an_open_stripe_attempt_cannot_be_marked_as_manually_paid(): void
@@ -364,11 +474,11 @@ class ManualQuotePaymentsTest extends TestCase
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
         $share = DB::table('manual_quote_shares')->first();
         $payments = app(ManualQuotePayments::class);
-        $this->post($payments->shareUrl($quote, $share->id))->assertRedirectContains('checkout.stripe.com');
-        $this->post($payments->shareUrl($quote, $share->id))->assertRedirectContains('checkout.stripe.com');
+        $this->post($payments->shareUrl($quote, $share->id), ['receipt_email' => 'payer@example.test'])->assertRedirectContains('checkout.stripe.com');
+        $this->post($payments->shareUrl($quote, $share->id), ['receipt_email' => 'payer@example.test'])->assertRedirectContains('checkout.stripe.com');
         Http::assertSentCount(1);
         $this->expectException(ValidationException::class);
-        $payments->markManual($quote, $share->id);
+        $payments->markManual($quote, $share->id, 'payer@example.test');
     }
 
     public function test_mismatched_webhook_does_not_confirm_a_share(): void
@@ -377,7 +487,7 @@ class ManualQuotePaymentsTest extends TestCase
         $this->fakeStripe();
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
         $share = DB::table('manual_quote_shares')->first();
-        $this->post(app(ManualQuotePayments::class)->shareUrl($quote, $share->id));
+        $this->post(app(ManualQuotePayments::class)->shareUrl($quote, $share->id), ['receipt_email' => 'payer@example.test']);
         $attempt = DB::table('manual_quote_payment_attempts')->sole();
         $this->postWebhook($share, $attempt, 1, ['amount_total' => 1])->assertStatus(400);
         $this->postWebhook($share, $attempt, 1, ['id' => 'cs_wrong'])->assertStatus(400);
@@ -400,14 +510,15 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertNotNull($quote->fresh()->payment_review_notified_at);
         Mail::assertSent(QuotePaymentReviewMail::class, fn ($mail): bool => $mail->hasTo('alerts@example.test'));
-        Mail::assertSentCount(1);
+        Mail::assertSent(SharedQuoteUpdateMail::class, fn ($mail): bool => $mail->kind === 'admin' && $mail->hasTo('gestion@vaed.es'));
+        Mail::assertSentCount(2);
         $this->assertDatabaseCount('lunar_orders', 0);
 
         $quote->refresh()->update(['payment_review_notified_at' => null, 'payment_review_reason' => 'Nueva incidencia']);
         $this->artisan('quotes:check-payments')->assertSuccessful();
         $this->artisan('quotes:check-payments')->assertSuccessful();
         $this->artisan('confirmations:send')->assertSuccessful();
-        Mail::assertSentCount(2);
+        Mail::assertSentCount(3);
     }
 
     public function test_payment_completion_without_stock_is_kept_for_review(): void
@@ -418,8 +529,8 @@ class ManualQuotePaymentsTest extends TestCase
         ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->update(['stock' => 0]);
         $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
         $payments = app(ManualQuotePayments::class);
-        $payments->markManual($quote, $shares[0]->id);
-        $payments->markManual($quote, $shares[1]->id);
+        $payments->markManual($quote, $shares[0]->id, 'ana@example.test');
+        $payments->markManual($quote, $shares[1]->id, 'luis@example.test');
 
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertDatabaseCount('lunar_orders', 0);
@@ -491,9 +602,9 @@ class ManualQuotePaymentsTest extends TestCase
         $this->fakeStripe();
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 1]);
         $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
-        $this->post(app(ManualQuotePayments::class)->shareUrl($quote, $shares[0]->id));
+        $this->post(app(ManualQuotePayments::class)->shareUrl($quote, $shares[0]->id), ['receipt_email' => 'payer@example.test']);
         $attempt = DB::table('manual_quote_payment_attempts')->sole();
-        app(ManualQuotePayments::class)->markManual($quote, $shares[1]->id);
+        app(ManualQuotePayments::class)->markManual($quote, $shares[1]->id, 'luis@example.test');
         $this->travel(2)->days();
         $this->postWebhook($shares[0], $attempt, 1)->assertNoContent();
 
@@ -522,10 +633,10 @@ class ManualQuotePaymentsTest extends TestCase
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
         $share = DB::table('manual_quote_shares')->first();
         $url = app(ManualQuotePayments::class)->shareUrl($quote, $share->id);
-        $this->post($url)->assertRedirectContains('checkout.stripe.com');
+        $this->post($url, ['receipt_email' => 'payer@example.test'])->assertRedirectContains('checkout.stripe.com');
         $first = DB::table('manual_quote_payment_attempts')->sole();
         $this->travel(24)->hours();
-        $this->post($url)->assertRedirect('https://checkout.stripe.com/new');
+        $this->post($url, ['receipt_email' => 'payer@example.test'])->assertRedirect('https://checkout.stripe.com/new');
         $this->assertDatabaseHas('manual_quote_payment_attempts', ['id' => $first->id, 'status' => 'expired']);
         $this->assertDatabaseCount('manual_quote_payment_attempts', 2);
     }
@@ -539,9 +650,9 @@ class ManualQuotePaymentsTest extends TestCase
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
         $share = DB::table('manual_quote_shares')->first();
         $url = app(ManualQuotePayments::class)->shareUrl($quote, $share->id);
-        $this->post($url);
+        $this->post($url, ['receipt_email' => 'payer@example.test']);
         $this->travel(24)->hours();
-        $this->from(app(ManualQuotePayments::class)->statusUrl($quote))->post($url)->assertSessionHasErrors('payment');
+        $this->from(app(ManualQuotePayments::class)->statusUrl($quote))->post($url, ['receipt_email' => 'payer@example.test'])->assertSessionHasErrors('payment');
         $this->assertDatabaseCount('manual_quote_payment_attempts', 1);
         Http::assertSentCount(2);
     }
@@ -635,7 +746,7 @@ class ManualQuotePaymentsTest extends TestCase
         $this->post(route('design-quotes.pay-share', ['quotation' => $quote->id, 'share' => $share->id]))->assertForbidden();
         $this->actingAs(Staff::factory()->create(['admin' => false]), 'staff');
         $this->expectException(HttpException::class);
-        app(ManualQuotePayments::class)->markManual($quote, $share->id);
+        app(ManualQuotePayments::class)->markManual($quote, $share->id, 'payer@example.test');
     }
 
     private function draft(): DesignQuote

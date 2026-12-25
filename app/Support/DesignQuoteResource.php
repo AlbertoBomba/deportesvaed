@@ -184,13 +184,35 @@ class DesignQuoteResource extends BaseResource
                             ->get()->mapWithKeys(fn ($share): array => [
                                 $share->id => $share->participant.' — '.number_format($share->amount / 100, 2, ',', '.').' €',
                             ])->all()),
+                    TextInput::make('payer_email')->label('Correo del participante')->email()->required()->maxLength(255),
                 ])->requiresConfirmation()->action(function (DesignQuote $record, array $data): void {
-                    app(ManualQuotePayments::class)->markManual($record, (int) $data['share_id']);
+                    app(ManualQuotePayments::class)->markManual($record, (int) $data['share_id'], $data['payer_email']);
                     if ($record->fresh()->status === 'payment_review') {
                         Notification::make()->warning()->title('Pago registrado; presupuesto pendiente de revisión')->send();
                     } else {
                         Notification::make()->success()->title('Pago manual registrado')->send();
                     }
+                }),
+            Action::make('createPartialOrder')->label('Crear pedido parcial')
+                ->visible(fn (DesignQuote $record): bool => $record->payment_method === 'shared'
+                    && $record->status === 'payment_review' && $record->payment_deadline?->isPast() && ! $record->order_id)
+                ->modalDescription(fn (DesignQuote $record): string => 'Revisa primero los pagos y acuerda las prendas con el organizador. El total con IVA debe coincidir con los pagos confirmados: '
+                    .number_format(DB::table('manual_quote_shares')->where('design_quote_id', $record->id)->whereNotNull('paid_at')->sum('amount') / 100, 2, ',', '.')
+                    .' €. IVA del presupuesto: '.number_format($record->vat_basis_points / 100, 2, ',', '.').' %.')
+                ->schema([
+                    Repeater::make('items')->label('Prendas acordadas')->minItems(1)->maxItems(100)->schema([
+                        Select::make('index')->label('Producto / talla')->required()
+                            ->options(fn (DesignQuote $record): array => collect($record->garments)->mapWithKeys(fn (array $item, int $index): array => [
+                                $index => ($item['product_name'] ?? $record->product_name).' — '.($item['option'] ?: $item['sku']).' ('.$item['quantity'].' uds.)',
+                            ])->all()),
+                        TextInput::make('quantity')->label('Cantidad')->integer()->minValue(1)->maxValue(10000)->required(),
+                        TextInput::make('unit_price')->label('Precio unitario sin IVA (€)')->required(),
+                    ])->columns(3),
+                    TextInput::make('shipping_amount')->label('Envío sin IVA (€)')->required()->default('0'),
+                ])
+                ->action(function (DesignQuote $record, array $data): void {
+                    $order = app(ManualQuotePayments::class)->createPartialOrder($record, $data);
+                    Notification::make()->success()->title('Pedido '.$order->reference.' creado')->send();
                 }),
             Action::make('downloadDesign')->label('Descargar diseño')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')->schema([

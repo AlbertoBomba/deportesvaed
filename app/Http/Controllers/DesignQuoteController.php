@@ -48,6 +48,7 @@ class DesignQuoteController extends Controller
             'quote' => $quotation,
             'shares' => DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->orderBy('id')->get(),
             'payments' => app(ManualQuotePayments::class),
+            'thumbnails' => $this->thumbnails($quotation),
             'showParticipants' => $request->boolean('participants') && $quotation->payment_method === 'shared',
         ])->withHeaders($this->privateHeaders());
     }
@@ -109,8 +110,14 @@ class DesignQuoteController extends Controller
     public function payShare(Request $request, DesignQuote $quotation, int $share, ManualQuotePayments $payments): RedirectResponse
     {
         $showParticipants = $request->boolean('participants') && $quotation->payment_method === 'shared';
+        $data = $request->validate([
+            'receipt_email' => [$quotation->payment_method === 'shared' ? 'required' : 'nullable', 'email', 'max:255'],
+        ], [
+            'receipt_email.required' => 'Indica tu correo para recibir el resguardo.',
+            'receipt_email.email' => 'Introduce un correo electrónico válido.',
+        ]);
         try {
-            return redirect()->away($payments->startPayment($quotation, $share, $showParticipants))
+            return redirect()->away($payments->startPayment($quotation, $share, $showParticipants, $data['receipt_email'] ?? null))
                 ->withHeaders($this->privateHeaders());
         } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
             report($exception);

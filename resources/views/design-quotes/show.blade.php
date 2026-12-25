@@ -33,7 +33,7 @@
     </x-slot:description>
     @if ($hasPrice)
         <div class="scoreboard lg:ml-auto lg:max-w-md">
-            <p class="eyebrow text-white/75">Total del equipo</p>
+            <p class="eyebrow text-white/75">{{ $order && $order->total->value !== $quote->total_amount ? 'Total del presupuesto original' : 'Total del equipo' }}</p>
             <p class="mt-2 text-5xl font-black tracking-tight tabular-nums sm:text-6xl">{{ $quote->formattedTotal() }}</p>
             <p class="mt-2 text-sm text-white/80">IVA y envío incluidos. Sin recargos.</p>
             @if ($quote->status === 'quoted')
@@ -151,7 +151,7 @@
                         <div>
                             <div class="flex flex-wrap items-baseline justify-between gap-2">
                                 <p class="font-black">{{ $paidCount }} de {{ $shares->count() }} han pagado</p>
-                                <p class="text-sm text-muted">Plazo: {{ $quote->payment_deadline->format('d/m/Y H:i') }}</p>
+                                <p class="text-sm text-muted">Plazo: {{ $quote->payment_deadline->copy()->timezone('Europe/Madrid')->format('d/m/Y H:i') }} (hora peninsular)</p>
                             </div>
                             <progress class="mt-3 block h-3 w-full accent-accent" max="{{ $shares->count() }}" value="{{ $paidCount }}" aria-label="Pagos completados"></progress>
                         </div>
@@ -180,6 +180,9 @@
                     <div>
                         <h2 class="display-title text-3xl sm:text-4xl">Pedido {{ $order->reference }}</h2>
                         <p class="mt-3 text-sm">Estado del pedido: <strong>{{ $order->statusLabel }}</strong></p>
+                        @if ($order->total->value !== $quote->total_amount)
+                            <p class="mt-2 text-sm">Importe final del pedido revisado: <strong>{{ $euros($order->total->value) }}</strong></p>
+                        @endif
                     </div>
                     @if ($awaitsTransfer)
                         <p class="text-sm">Realiza la transferencia de <strong>{{ $quote->formattedTotal() }}</strong>. El pago se comprobará manualmente; no se ha realizado ningún cargo online.</p>
@@ -290,6 +293,8 @@
                             <div class="p-5 sm:p-8">
                                 <h3 class="display-title text-3xl">Así funciona</h3>
                                 <p class="mt-3 max-w-3xl text-sm leading-relaxed text-white/85">Por ejemplo, el capitán de un equipo pide las equipaciones para todos, pero no tiene que adelantar el dinero: cada jugador paga su parte.</p>
+                                <p class="mt-3 max-w-3xl text-sm leading-relaxed text-white/85">Si no pagan todos dentro del plazo, VAED revisará los pagos recibidos y preparará manualmente el pedido con las prendas que correspondan a quienes hayan pagado. La tienda confirmará las prendas y el importe final con el organizador. Las personas que no paguen no se incluirán. Inicia el pago al menos 31 minutos antes del cierre.</p>
+                                <p class="mt-2 text-sm"><a class="font-bold underline" href="{{ route('purchase-terms.view') }}" target="_blank" rel="noopener noreferrer">Consulta las condiciones de pago compartido</a>.</p>
                                 <ol class="mt-5 grid gap-4 text-sm sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
                                     @foreach (['Apunta a los jugadores' => 'El total, con IVA y envío, se reparte a partes iguales.', 'Comparte el enlace' => 'Lo recibes al confirmar. Cada uno busca su nombre y paga con tarjeta.', 'Pedido en marcha' => 'Se realiza cuando todos han pagado. Hasta entonces no se reservan existencias.'] as $title => $text)
                                         <li class="border-t-2 border-accent pt-3"><span class="font-black">{{ $loop->iteration }}. {{ $title }}</span><span class="mt-1 block text-white/75">{{ $text }}</span></li>

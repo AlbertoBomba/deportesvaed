@@ -323,9 +323,9 @@ class DesignQuoteTest extends TestCase
         $this->assertSame([6051, 6050], $shares->pluck('amount')->all());
         $this->get($payments->statusUrl($quote, true))->assertOk()->assertSee('Luis');
         $this->signInStaff();
-        $payments->markManual($quote, $shares[0]->id);
+        $payments->markManual($quote, $shares[0]->id, 'ana@example.test');
         $this->assertDatabaseCount('lunar_orders', 0);
-        $payments->markManual($quote, $shares[1]->id);
+        $payments->markManual($quote, $shares[1]->id, 'luis@example.test');
 
         $order = Order::query()->sole();
         $this->assertSame(12101, $order->total->value);

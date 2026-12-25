@@ -17,21 +17,24 @@ use Lunar\Models\ProductVariant;
 
 class ManualQuoteOrders
 {
-    public function create(DesignQuote $quote, array $address, string $method): Order
+    public function create(DesignQuote $quote, array $address, string $method, ?array $items = null, ?int $shippingAmount = null, ?int $totalAmount = null): Order
     {
+        $items ??= $quote->garments;
+        $shippingAmount ??= $quote->shipping_amount;
+        $totalAmount ??= $quote->total_amount;
         $currency = Currency::query()->where('code', 'EUR')->first();
         if (! $currency || (int) $currency->factor !== 100) {
             throw ValidationException::withMessages(['accept' => 'No se puede tramitar el presupuesto en euros.']);
         }
 
-        $variants = $this->availableVariants($quote);
+        $variants = $this->availableVariants($quote, $items);
 
-        $productNet = collect($quote->garments)->sum(fn (array $item): int => $item['unit_price'] * $item['quantity']);
-        $net = $productNet + $quote->shipping_amount;
+        $productNet = collect($items)->sum(fn (array $item): int => $item['unit_price'] * $item['quantity']);
+        $net = $productNet + $shippingAmount;
         $tax = intdiv($net * $quote->vat_basis_points + 5000, 10000);
         $productTax = intdiv($productNet * $quote->vat_basis_points + 5000, 10000);
         $shippingTax = $tax - $productTax;
-        if ($net + $tax !== $quote->total_amount) {
+        if ($net + $tax !== $totalAmount) {
             throw ValidationException::withMessages(['accept' => 'Los importes del presupuesto no coinciden. Contacta con la tienda.']);
         }
 
@@ -42,10 +45,10 @@ class ManualQuoteOrders
             'sub_total' => $productNet,
             'discount_total' => 0,
             'discount_breakdown' => [],
-            'shipping_total' => $quote->shipping_amount + $shippingTax,
+            'shipping_total' => $shippingAmount + $shippingTax,
             'tax_total' => $tax,
             'tax_breakdown' => $this->taxBreakdown($tax, $quote, $currency),
-            'total' => $quote->total_amount,
+            'total' => $totalAmount,
             'currency_code' => 'EUR',
             'exchange_rate' => 1,
             'notes' => $quote->message,
@@ -55,7 +58,7 @@ class ManualQuoteOrders
 
         $runningNet = 0;
         $runningTax = 0;
-        foreach ($quote->garments as $item) {
+        foreach ($items as $item) {
             $variant = $variants->get($item['variant_id']);
             $quantity = (int) $item['quantity'];
             $unitPrice = (int) $item['unit_price'];
@@ -90,7 +93,7 @@ class ManualQuoteOrders
                 ]);
             }
         }
-        if ($quote->shipping_amount > 0) {
+        if ($shippingAmount > 0) {
             $order->lines()->create([
                 'purchasable_type' => null,
                 'purchasable_id' => null,
@@ -99,13 +102,13 @@ class ManualQuoteOrders
                 'identifier' => 'manual-quote-shipping',
                 'option' => '',
                 'unit_quantity' => 1,
-                'unit_price' => $quote->shipping_amount,
+                'unit_price' => $shippingAmount,
                 'quantity' => 1,
-                'sub_total' => $quote->shipping_amount,
+                'sub_total' => $shippingAmount,
                 'discount_total' => 0,
                 'tax_total' => $shippingTax,
                 'tax_breakdown' => $this->taxBreakdown($shippingTax, $quote, $currency),
-                'total' => $quote->shipping_amount + $shippingTax,
+                'total' => $shippingAmount + $shippingTax,
                 'meta' => ['design_quote_id' => $quote->id],
             ]);
         }
@@ -144,15 +147,17 @@ class ManualQuoteOrders
         return $order;
     }
 
-    public function availableVariants(DesignQuote $quote): Collection
+    public function availableVariants(DesignQuote $quote, ?array $items = null): Collection
     {
+        $items ??= $quote->garments;
         $variants = ProductVariant::query()->with(['product', 'values'])
-            ->whereIn('id', collect($quote->garments)->pluck('variant_id'))
+            ->whereIn('id', collect($items)->pluck('variant_id'))
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        foreach ($quote->garments as $item) {
+        $quantities = collect($items)->groupBy('variant_id')->map(fn ($rows): int => $rows->sum('quantity'));
+        foreach ($items as $item) {
             $variant = $variants->get($item['variant_id']);
             if (! $variant || ! $variant->product || $variant->product->trashed()
-                || ! $variant->canBeFulfilledAtQuantity((int) $item['quantity'])
+                || ! $variant->canBeFulfilledAtQuantity($quantities[$item['variant_id']])
                 || $variant->values->pluck('id')->sort()->values()->all() !== $item['option_value_ids']) {
                 throw ValidationException::withMessages(['accept' => 'Un producto ha cambiado o no tiene existencias suficientes. Contacta con la tienda.']);
             }

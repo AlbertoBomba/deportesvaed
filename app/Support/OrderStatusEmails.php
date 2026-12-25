@@ -62,6 +62,14 @@ class OrderStatusEmails
                     $recipients->push($validated['additional_email']);
                 }
 
+                if ($order->status !== $validated['status']) {
+                    $sharedPayers = DB::table('design_quotes')
+                        ->join('manual_quote_shares', 'manual_quote_shares.design_quote_id', '=', 'design_quotes.id')
+                        ->where('design_quotes.order_id', $order->id)->where('design_quotes.payment_method', 'shared')
+                        ->whereNotNull('manual_quote_shares.paid_at')->whereNotNull('manual_quote_shares.payer_email')
+                        ->pluck('manual_quote_shares.payer_email');
+                    $recipients = $recipients->merge($sharedPayers);
+                }
                 $order->update(['status' => $validated['status']]);
                 foreach ($recipients->unique() as $recipient) {
                     app(OrderConfirmationEmails::class)->recordOrderStatus(

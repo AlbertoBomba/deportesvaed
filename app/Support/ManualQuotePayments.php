@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lunar\Models\Currency;
@@ -159,14 +160,14 @@ class ManualQuotePayments
         ]);
     }
 
-    public function startPayment(DesignQuote $quote, int $shareId, bool $showParticipants = false): string
+    public function startPayment(DesignQuote $quote, int $shareId, bool $showParticipants = false, ?string $receiptEmail = null): string
     {
         if (! app(StripeCheckout::class)->isConfigured()
             || ! filter_var(config('services.quote_alert_email'), FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessages(['payment' => 'El pago con tarjeta no está disponible.']);
         }
 
-        $attempt = DB::transaction(function () use ($quote, $shareId): object {
+        $attempt = DB::transaction(function () use ($quote, $shareId, $receiptEmail): object {
             $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
             $share = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->where('id', $shareId)->lockForUpdate()->first();
             if (! $share || $quote->status !== 'collecting' || $share->paid_at) {
@@ -188,6 +189,10 @@ class ManualQuotePayments
                     }
                     $attempt->status = 'expired';
                 } else {
+                    if ($quote->payment_method === 'shared' && $attempt->receipt_email !== $receiptEmail) {
+                        throw ValidationException::withMessages(['payment' => 'Ya hay una sesión de pago iniciada para esta participación. Utiliza el mismo correo o contacta con la tienda.']);
+                    }
+
                     return $attempt;
                 }
             }
@@ -202,6 +207,7 @@ class ManualQuotePayments
             $id = DB::table('manual_quote_payment_attempts')->insertGetId([
                 'manual_quote_share_id' => $share->id,
                 'request_key' => (string) Str::uuid(),
+                'receipt_email' => $receiptEmail,
                 'expires_at' => $expiry,
                 'status' => 'creating',
                 'created_at' => now(),
@@ -226,6 +232,10 @@ class ManualQuotePayments
                 'success_url' => $url,
                 'cancel_url' => $url,
                 'expires_at' => Carbon::parse($attempt->expires_at)->timestamp,
+                ...($attempt->receipt_email ? [
+                    'customer_email' => $attempt->receipt_email,
+                    'payment_intent_data' => ['receipt_email' => $attempt->receipt_email],
+                ] : []),
                 'line_items' => [[
                     'price_data' => [
                         'currency' => 'eur',
@@ -297,22 +307,26 @@ class ManualQuotePayments
                 $this->review($quote, 'Se ha recibido más de un pago para una misma participación.');
             } else {
                 DB::table('manual_quote_shares')->where('id', $share->id)->update([
-                    'paid_at' => now(), 'paid_method' => 'stripe', 'updated_at' => now(),
+                    'paid_at' => now(), 'paid_method' => 'stripe', 'payer_email' => $attempt->receipt_email, 'updated_at' => now(),
                 ]);
                 if ($quote->payment_deadline && $quote->payment_deadline->lte(now())) {
                     $this->review($quote, 'Se ha recibido una confirmación de pago después del plazo.');
                 }
             }
             $this->finishIfPaid($quote);
+            if ($quote->payment_method === 'shared' && $quote->payment_deadline?->lte(now()) && $quote->status === 'payment_review') {
+                app(OrderConfirmationEmails::class)->recordSharedUpdate($quote, 'deadline');
+            }
 
             return true;
         });
     }
 
-    public function markManual(DesignQuote $quote, int $shareId): void
+    public function markManual(DesignQuote $quote, int $shareId, string $payerEmail): void
     {
         app(DesignQuotes::class)->authorizeStaff();
-        DB::transaction(function () use ($quote, $shareId): void {
+        Validator::make(['payer_email' => $payerEmail], ['payer_email' => ['required', 'email', 'max:255']])->validate();
+        DB::transaction(function () use ($quote, $shareId, $payerEmail): void {
             $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
             $share = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->where('id', $shareId)->lockForUpdate()->first();
             if (! $share || $quote->payment_method !== 'shared' || $quote->status !== 'collecting' || $share->paid_at
@@ -327,10 +341,86 @@ class ManualQuotePayments
                 }
             }
             DB::table('manual_quote_shares')->where('id', $shareId)->update([
-                'paid_at' => now(), 'paid_method' => 'manual', 'updated_at' => now(),
+                'paid_at' => now(), 'paid_method' => 'manual', 'payer_email' => $payerEmail, 'updated_at' => now(),
             ]);
             $this->finishIfPaid($quote);
         });
+    }
+
+    public function createPartialOrder(DesignQuote $quote, array $data): Order
+    {
+        app(DesignQuotes::class)->authorizeStaff();
+        $data = Validator::make($data, [
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.index' => ['required', 'integer', 'distinct', 'min:0'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
+            'items.*.unit_price' => ['required', 'regex:/^\d{1,6}([.,]\d{1,2})?$/'],
+            'shipping_amount' => ['required', 'regex:/^\d{1,6}([.,]\d{1,2})?$/'],
+        ])->validate();
+
+        return DB::transaction(function () use ($quote, $data): Order {
+            $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if ($quote->payment_method !== 'shared' || $quote->status !== 'payment_review'
+                || ! $quote->payment_deadline || $quote->payment_deadline->isFuture() || $quote->order_id) {
+                throw ValidationException::withMessages(['items' => 'Este presupuesto no permite crear un pedido parcial.']);
+            }
+            $shares = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->lockForUpdate()->get();
+            $attempts = DB::table('manual_quote_payment_attempts')->whereIn('manual_quote_share_id', $shares->pluck('id'))->lockForUpdate()->get();
+            if ($attempts->contains(fn ($attempt): bool => ! in_array($attempt->status, ['paid', 'expired'], true))
+                || $attempts->where('status', 'paid')->groupBy('manual_quote_share_id')->contains(fn ($group): bool => $group->count() > 1)) {
+                throw ValidationException::withMessages(['items' => 'Hay pagos sin resolver o duplicados. Revísalos antes de crear el pedido.']);
+            }
+            foreach ($shares as $share) {
+                $paidAttempts = $attempts->where('manual_quote_share_id', $share->id)->where('status', 'paid')->count();
+                if (($share->paid_method === 'stripe' && (! $share->paid_at || $paidAttempts !== 1))
+                    || ($share->paid_method !== 'stripe' && $paidAttempts !== 0)) {
+                    throw ValidationException::withMessages(['items' => 'Hay pagos que no coinciden con sus participaciones. Revísalos antes de crear el pedido.']);
+                }
+            }
+            $paidTotal = (int) $shares->whereNotNull('paid_at')->sum('amount');
+            if ($paidTotal <= 0) {
+                throw ValidationException::withMessages(['items' => 'No hay pagos confirmados para tramitar.']);
+            }
+            $items = [];
+            foreach ($data['items'] as $row) {
+                $original = $quote->garments[(int) $row['index']] ?? null;
+                if (! $original || (int) $row['quantity'] > (int) $original['quantity']) {
+                    throw ValidationException::withMessages(['items' => 'Revisa los productos y cantidades del presupuesto original.']);
+                }
+                $items[] = [
+                    ...$original,
+                    'product_name' => $original['product_name'] ?? $quote->product_name,
+                    'quantity' => (int) $row['quantity'],
+                    'unit_price' => $this->moneyInCents($row['unit_price']),
+                ];
+            }
+            $shipping = $this->moneyInCents($data['shipping_amount']);
+            $net = collect($items)->sum(fn (array $item): int => $item['unit_price'] * $item['quantity']) + $shipping;
+            $total = $net + intdiv($net * $quote->vat_basis_points + 5000, 10000);
+            if ($total !== $paidTotal) {
+                throw ValidationException::withMessages([
+                    'items' => 'El total con IVA debe coincidir con los pagos confirmados. Si no cuadra por redondeo, revisa los importes con administración.',
+                ]);
+            }
+            try {
+                $order = app(ManualQuoteOrders::class)->create($quote, $quote->payment_address, 'shared', $items, $shipping, $paidTotal);
+            } catch (ValidationException $exception) {
+                throw ValidationException::withMessages(['items' => implode(' ', collect($exception->errors())->flatten()->all())]);
+            }
+            app(ManualQuoteOrders::class)->recordPayments($quote, $order);
+            app(OrderConfirmationEmails::class)->recordOrder($order, 'payment');
+            $quote->update(['status' => 'accepted']);
+            app(OrderConfirmationEmails::class)->recordSharedUpdate($quote, 'partial');
+
+            return $order;
+        });
+    }
+
+    private function moneyInCents(string $value): int
+    {
+        [$whole, $fraction] = array_pad(explode('.', str_replace(',', '.', $value), 2), 2, '');
+
+        return (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
     }
 
     public function checkReviews(): void
@@ -373,6 +463,21 @@ class ManualQuotePayments
             ->whereNull('payment_review_notified_at')->orderBy('id')->chunkById(100, function ($quotes): void {
                 foreach ($quotes as $quote) {
                     app(OrderConfirmationEmails::class)->recordQuoteReview($quote);
+                }
+            });
+        DesignQuote::query()->where('payment_method', 'shared')->where('status', 'payment_review')
+            ->whereNotNull('payment_deadline')->where('payment_deadline', '<=', now())
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('customer_confirmation_emails')
+                ->whereColumn('customer_confirmation_emails.design_quote_id', 'design_quotes.id')
+                ->where('customer_confirmation_emails.type', 'shared-deadline-admin'))
+            ->whereIn('id', DB::table('manual_quote_shares')
+                ->join('design_quotes as share_quotes', 'share_quotes.id', '=', 'manual_quote_shares.design_quote_id')
+                ->where(fn ($query) => $query->whereNull('manual_quote_shares.paid_at')
+                    ->orWhereColumn('manual_quote_shares.paid_at', '>', 'share_quotes.payment_deadline'))
+                ->select('manual_quote_shares.design_quote_id'))
+            ->orderBy('id')->chunkById(100, function ($quotes): void {
+                foreach ($quotes as $quote) {
+                    app(OrderConfirmationEmails::class)->recordSharedUpdate($quote, 'deadline');
                 }
             });
     }
@@ -421,6 +526,9 @@ class ManualQuotePayments
         ]);
         app(OrderConfirmationEmails::class)->recordOrder($order, 'payment');
         $quote->update(['status' => 'accepted']);
+        if ($quote->payment_method === 'shared') {
+            app(OrderConfirmationEmails::class)->recordSharedUpdate($quote, 'completed');
+        }
     }
 
     private function review(DesignQuote $quote, string $reason): void

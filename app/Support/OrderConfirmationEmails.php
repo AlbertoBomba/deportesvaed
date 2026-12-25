@@ -6,6 +6,7 @@ use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
 use App\Mail\OrderStatusMail;
 use App\Mail\QuotePaymentReviewMail;
+use App\Mail\SharedQuoteUpdateMail;
 use App\Models\DesignQuote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -82,6 +83,34 @@ class OrderConfirmationEmails
             }
 
             $this->recordEvent('quote-review', ['design_quote_id' => $quote->id]);
+        });
+    }
+
+    public function recordSharedUpdate(DesignQuote $quote, string $kind): void
+    {
+        DB::transaction(function () use ($quote, $kind): void {
+            $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if ($kind === 'deadline') {
+                if ($quote->order_id !== null) {
+                    return;
+                }
+                $this->recordQuote($quote, 'shared-deadline-admin');
+            }
+
+            $shares = DB::table('manual_quote_shares')
+                ->where('design_quote_id', $quote->id)->whereNotNull('paid_at')->orderBy('id')->get();
+            foreach ($shares as $share) {
+                if (! $share->payer_email) {
+                    continue;
+                }
+                DB::table('customer_confirmation_emails')->upsert([[
+                    'design_quote_id' => $quote->id,
+                    'type' => "shared-{$kind}:{$share->id}",
+                    'payload' => json_encode(['recipient' => $share->payer_email, 'participant' => $share->participant, 'amount' => $share->amount], JSON_THROW_ON_ERROR),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]], ['design_quote_id', 'type'], ['design_quote_id']);
+            }
         });
     }
 
@@ -166,6 +195,36 @@ class OrderConfirmationEmails
                 app(QuoteMailDelivery::class)->ensureConfigured();
                 Mail::to($recipient)->send(new QuotePaymentReviewMail($quote));
                 $quote->update(['payment_review_notified_at' => now()]);
+            } elseif ($email->type === 'shared-deadline-admin') {
+                $quote = DesignQuote::query()->findOrFail($email->design_quote_id);
+                if ($quote->order_id !== null) {
+                    DB::table('customer_confirmation_emails')->where('id', $id)->update([
+                        'cancelled_at' => now(), 'updated_at' => now(),
+                    ]);
+
+                    return;
+                }
+                $recipient = config('services.shared_payment_alert_email');
+                if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                    throw new RuntimeException('La dirección de notificación de pedidos no está configurada correctamente.');
+                }
+                $shares = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->orderBy('id')->get()->all();
+                app(QuoteMailDelivery::class)->ensureConfigured();
+                Mail::to($recipient)->send(new SharedQuoteUpdateMail($quote, 'admin', shares: $shares));
+            } elseif (str_starts_with($email->type, 'shared-deadline:') || str_starts_with($email->type, 'shared-completed:') || str_starts_with($email->type, 'shared-partial:')) {
+                $quote = DesignQuote::query()->with('order')->findOrFail($email->design_quote_id);
+                $payload = json_decode($email->payload, true, flags: JSON_THROW_ON_ERROR);
+                $kind = explode(':', $email->type)[0];
+                $kind = substr($kind, strlen('shared-'));
+                if ($kind === 'deadline' && $quote->order_id !== null) {
+                    DB::table('customer_confirmation_emails')->where('id', $id)->update([
+                        'cancelled_at' => now(), 'updated_at' => now(),
+                    ]);
+
+                    return;
+                }
+                app(QuoteMailDelivery::class)->ensureConfigured();
+                Mail::to($payload['recipient'])->send(new SharedQuoteUpdateMail($quote, $kind, $payload['participant'], $payload['amount']));
             } elseif ($email->type === 'quote-payment') {
                 $quote = DesignQuote::query()->findOrFail($email->design_quote_id);
                 app(QuoteMailDelivery::class)->ensureConfigured();

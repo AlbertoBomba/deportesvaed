@@ -21,8 +21,10 @@
 
             <section class="space-y-3">
                 <h2 class="panel-title">Pago</h2>
-                <p>El método habilitado actualmente es la transferencia bancaria. El pedido queda pendiente hasta que VAED recibe y comprueba el pago. No se realiza un cargo con tarjeta en el checkout actual.</p>
-                <p>Stripe se prevé para una futura integración, pero todavía no está disponible. Estas condiciones deberán actualizarse antes de ofrecer pagos con tarjeta o cualquier método nuevo.</p>
+                <p>Los métodos disponibles se muestran antes de confirmar el pedido o presupuesto. La transferencia queda pendiente hasta que VAED recibe y comprueba el pago. Los pagos con tarjeta disponibles se procesan mediante Stripe.</p>
+                <p>En los presupuestos con pago compartido, el importe total se reparte a partes iguales entre las personas indicadas por el organizador, con el ajuste de céntimos necesario. Cada participante paga con tarjeta y facilita un correo para recibir su resguardo. Se debe iniciar el pago al menos 31 minutos antes del fin del plazo indicado.</p>
+                <p>Si todos los pagos se confirman dentro del plazo, se genera el pedido. Si no se confirman todos, VAED revisará los pagos recibidos y gestionará manualmente las prendas correspondientes a quienes hayan pagado, confirmando con el organizador los productos y el importe final. Quienes no paguen dentro del plazo no se incluirán. Hasta la tramitación del pedido no se reservan existencias.</p>
+                <p>Las condiciones de cancelación, devoluciones y garantía aplicables respetan los derechos legales de las personas consumidoras. Consulta la página de <a class="font-semibold underline" href="{{ route('returns.view') }}" wire:navigate>devoluciones y desistimiento</a>.</p>
             </section>
 
             <section class="space-y-3">
