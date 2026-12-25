@@ -18,6 +18,6 @@ Schedule::command('quotes:check-payments')->everyMinute()->withoutOverlapping();
 
 Artisan::command('confirmations:send', function (OrderConfirmationEmails $emails): void {
     $emails->sendPending();
-})->purpose('Enviar y reintentar confirmaciones de pedidos y solicitudes');
+})->purpose('Enviar y reintentar correos pendientes de pedidos y presupuestos');
 
 Schedule::command('confirmations:send')->everyMinute()->withoutOverlapping(10);

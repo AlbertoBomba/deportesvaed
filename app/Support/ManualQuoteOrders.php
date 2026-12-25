@@ -139,6 +139,7 @@ class ManualQuoteOrders
         }
 
         $quote->update(['order_id' => $order->id]);
+        app(OrderConfirmationEmails::class)->recordOrder($order, 'order');
 
         return $order;
     }

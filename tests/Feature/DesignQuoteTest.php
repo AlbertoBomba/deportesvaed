@@ -6,6 +6,7 @@ use App\Livewire\Components\AddToCart;
 use App\Models\DesignQuote;
 use App\Support\DesignQuoteMail;
 use App\Support\DesignQuoteResource;
+use App\Support\DesignQuotes;
 use App\Support\ManageDesignQuotes;
 use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
@@ -87,6 +88,8 @@ class DesignQuoteTest extends TestCase
         }
         $this->assertDatabaseCount('lunar_cart_lines', 0);
         $this->assertDatabaseCount('lunar_orders', 0);
+        Mail::assertNothingSent();
+        app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->hasTo('ana@example.test') && $mail->quote->id === $quote->id);
         $this->get($quote->customerUrl())->assertOk()->assertSee('Solicitud recibida')
             ->assertSee('Camiseta del equipo')->assertSee('3 ×')
@@ -141,6 +144,7 @@ class DesignQuoteTest extends TestCase
         $quote = DesignQuote::query()->sole();
         $this->assertSame(['design-0.png', 'design-1.png', 'design-2.png', 'design-4.png', 'design-5.png', 'design-6.png', 'design-7.png', 'extra.png'], array_column($quote->images, 'name'));
         $component->assertRedirect($quote->customerUrl());
+        app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(DesignQuoteMail::class);
     }
 
@@ -171,6 +175,7 @@ class DesignQuoteTest extends TestCase
             ->call('requestQuote')->assertHasNoErrors();
 
         $this->assertSame(['original.png'], array_column(DesignQuote::query()->sole()->images, 'name'));
+        app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(DesignQuoteMail::class);
     }
 
@@ -219,6 +224,10 @@ class DesignQuoteTest extends TestCase
         $this->assertSame('quoted', $quote->status);
         $this->assertSame(12101, $quote->total_amount);
         $this->assertSame(2100, $quote->vat_basis_points);
+        $this->assertNull($quote->emailed_at);
+        Mail::assertNothingSent();
+        app(OrderConfirmationEmails::class)->sendPending();
+        $quote->refresh();
         $this->assertNotNull($quote->emailed_at);
         Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->quote->id === $quote->id);
         $this->app['auth']->shouldUse('web');
@@ -326,7 +335,7 @@ class DesignQuoteTest extends TestCase
         $this->assertDatabaseCount('lunar_orders', 0);
     }
 
-    public function test_failed_confirmation_email_keeps_the_request_and_warns_the_customer(): void
+    public function test_failed_confirmation_email_keeps_the_request_and_is_retried(): void
     {
         $variant = $this->prepareProduct();
         Storage::fake('local');
@@ -342,12 +351,14 @@ class DesignQuoteTest extends TestCase
         $component->assertRedirect($quote->customerUrl());
         $this->assertNull($quote->emailed_at);
         Storage::disk('local')->assertExists($quote->images[0]['path']);
-        $this->get($quote->customerUrl())->assertOk()->assertSee('La solicitud está guardada, pero no hemos podido enviarte el correo.');
+        $this->get($quote->customerUrl())->assertOk();
+        app(OrderConfirmationEmails::class)->sendPending();
         Exceptions::assertReported(TransportException::class);
         $this->assertDatabaseHas('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-request', 'sent_at' => null]);
         Mail::shouldReceive('getDefaultDriver')->andReturn('array');
         Mail::fake();
         config(['mail.default' => 'smtp']);
+        $this->travel(5)->minutes();
         app(OrderConfirmationEmails::class)->sendPending();
         app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->hasTo('ana@example.test'));
@@ -372,10 +383,14 @@ class DesignQuoteTest extends TestCase
         $this->assertSame('quoted', $quote->status);
         $this->assertSame(12100, $quote->total_amount);
         $this->assertNull($quote->emailed_at);
+        app(OrderConfirmationEmails::class)->sendPending();
         Exceptions::assertReported(TransportException::class);
         Mail::shouldReceive('getDefaultDriver')->andReturn('array');
         Mail::fake();
         Livewire::test(ManageDesignQuotes::class)->callAction(TestAction::make('resendQuote')->table($quote))->assertHasNoErrors();
+        $this->assertSame(1, DB::table('customer_confirmation_emails')->where('design_quote_id', $quote->id)->count());
+        $this->travel(5)->minutes();
+        app(OrderConfirmationEmails::class)->sendPending();
         $this->assertNotNull($quote->fresh()->emailed_at);
         $this->assertSame(1, $quote->fresh()->revision);
         Mail::assertSent(DesignQuoteMail::class);
@@ -397,6 +412,26 @@ class DesignQuoteTest extends TestCase
             'design_quote_id' => $quote->id, 'type' => 'quote-request', 'sent_at' => null,
         ]);
         $this->assertNotNull(DB::table('customer_confirmation_emails')->where('design_quote_id', $quote->id)->value('cancelled_at'));
+    }
+
+    public function test_only_the_latest_pending_quote_revision_is_sent(): void
+    {
+        $variant = $this->prepareProduct();
+        $quote = $this->quote($variant);
+        $this->signInStaff();
+        Mail::fake();
+
+        $quotes = app(DesignQuotes::class);
+        $quotes->issue($quote, ['total_amount' => '100', 'vat_percent' => '21', 'message' => 'Primera oferta']);
+        $quotes->issue($quote, ['total_amount' => '120', 'vat_percent' => '21', 'message' => 'Oferta actualizada']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        app(OrderConfirmationEmails::class)->sendPending();
+
+        Mail::assertSentCount(1);
+        Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->quote->revision === 2
+            && $mail->quote->message === 'Oferta actualizada');
+        $this->assertSame(1, DB::table('customer_confirmation_emails')
+            ->where('design_quote_id', $quote->id)->whereNotNull('cancelled_at')->count());
     }
 
     public function test_rejected_quotes_do_not_create_orders_and_cannot_be_reissued(): void

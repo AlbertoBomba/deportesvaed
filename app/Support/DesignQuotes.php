@@ -107,6 +107,7 @@ class DesignQuotes
                 'offered_at' => now(),
                 'emailed_at' => null,
             ]);
+            app(OrderConfirmationEmails::class)->recordQuoteUpdate($quote);
 
             return $quote;
         });
@@ -243,6 +244,7 @@ class DesignQuotes
                 throw ValidationException::withMessages(['accept' => 'No se ha podido crear el pedido. Vuelve a intentarlo.']);
             }
             $quote->update(['status' => 'accepted', 'order_id' => $order->id, 'accepted_at' => now()]);
+            app(OrderConfirmationEmails::class)->recordOrder($order, 'order');
 
             return $order;
         });

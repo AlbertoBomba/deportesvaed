@@ -174,8 +174,8 @@ Las revisiones no se reanudan automáticamente: resuélvelas manualmente en Stri
 y Lunar. Los nombres de participantes y los intentos de pago permanecen en la
 base de datos; define un plazo de conservación y un procedimiento de eliminación.
 
-Tras subir el código, si ya se ejecutaron las migraciones anteriores de
-presupuestos, aplica únicamente la nueva migración y limpia la caché:
+Si todavía no se ha aplicado la migración de pagos de presupuestos, aplícala
+antes de la migración de correos indicada más abajo:
 
 ```sh
 php8.4 artisan migrate --path=database/migrations/2026_12_23_140901_create_manual_quote_payments.php --force --no-interaction
@@ -184,11 +184,11 @@ php8.4 artisan optimize:clear --no-interaction
 
 Configura el scheduler para ejecutar `php8.4 artisan schedule:run` cada minuto
 desde el directorio de la aplicación. La tarea `quotes:check-payments` detecta
-vencimientos e intentos sin resolver y envía los avisos a `QUOTE_ALERT_EMAIL`.
+vencimientos e intentos sin resolver y registra los avisos para `QUOTE_ALERT_EMAIL`.
 También consulta las sesiones Stripe caducadas para recuperar confirmaciones de
-pago que todavía no hayan llegado mediante webhook.
-Supervisa los errores del scheduler y del correo; si falla un aviso, se vuelve
-a intentar en la siguiente ejecución. No ejecutes una migración en producción
+pago que todavía no hayan llegado mediante webhook. La tarea
+`confirmations:send` envía estos avisos y los reintenta si fallan.
+Supervisa los errores del scheduler y del correo. No ejecutes una migración en producción
 sin una copia de seguridad y sin comprobar antes el entorno.
 
 Al completar el checkout, la confirmación del pedido se registra junto con el
@@ -213,9 +213,30 @@ pendiente en el entorno correcto; después comprueba el scheduler y el correo re
 
 Configura `APP_URL` con el dominio público correcto, un transportador de correo
 real y los datos de transferencia bancaria. No se requiere un worker de colas:
-las confirmaciones usan el scheduler y los envíos manuales de presupuestos son
-síncronos. Si falla el envío manual de un presupuesto, permanece guardado y se
-muestra un aviso para reenviarlo.
+las confirmaciones, presupuestos, avisos internos y mensajes de estado usan el
+scheduler. Al enviar un presupuesto el panel indica que está pendiente; la fecha
+de envío se actualiza cuando el proveedor lo acepta. Si falla, se reintenta
+después de cinco minutos. Al reenviar un presupuesto que ya está pendiente no
+se crea otro correo duplicado. Si se modifica el presupuesto antes del envío,
+se cancela la versión anterior.
+Al cambiar el estado de un pedido, el personal puede seleccionar sus correos de
+contacto, añadir otro destinatario y escribir un mensaje; sin destinatarios no se
+envía un aviso de estado. En cambios masivos puede elegirse el correo principal
+de cada pedido. La confirmación automática de pago sigue siendo independiente.
+Los destinatarios y mensajes de estado quedan guardados en la base de datos:
+aplica la política de acceso y conservación de datos de la tienda.
+
+Antes de activar estos cambios, tras una copia de seguridad, ejecuta:
+
+```sh
+php8.4 artisan migrate --path=database/migrations/2026_12_25_183455_add_payload_to_customer_confirmation_emails_table.php --force --no-interaction
+php8.4 artisan optimize:clear --no-interaction
+```
+
+Comprueba que `confirmations:send` aparece en `schedule:list` y que el cron de
+`schedule:run` funciona cada minuto. El scheduler no sustituye la configuración
+de entregabilidad: verifica SPF, DKIM y DMARC del dominio, así como rebotes y
+reputación del proveedor.
 Los transportes `log` y `array` no envían correo; tampoco utilices un transporte
 compuesto que los incluya como respaldo para presupuestos. Si usas SMTP, configura
 en el `.env` del servidor `MAIL_MAILER=smtp` y los valores `MAIL_HOST`, `MAIL_PORT`,

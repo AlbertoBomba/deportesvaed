@@ -5,16 +5,20 @@ namespace App\Providers;
 use App\Observers\OrderConfirmationObserver;
 use App\Support\DesignQuoteResource;
 use App\Support\OrderPersonalizationExtension;
+use App\Support\OrderStatusEmails;
 use App\Support\ProductVariantsExtension;
 use App\Support\StorefrontAttributeData;
 use App\Support\VariantProfitExtension;
 use Filament\Panel;
-use Illuminate\Support\ServiceProvider;
+use Illuminate\Database\Eloquent\Collection;
 // 1. AÑADE ESTA LÍNEA:
+use Illuminate\Support\ServiceProvider;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\Components\OrderItemsTable;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductPricing;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductVariants;
 use Lunar\Admin\Filament\Resources\ProductVariantResource\Pages\ManageVariantPricing;
+use Lunar\Admin\Support\Actions\Orders\UpdateStatusAction;
+use Lunar\Admin\Support\Actions\Orders\UpdateStatusBulkAction;
 use Lunar\Admin\Support\Facades\LunarPanel;
 use Lunar\Models\Order;
 use Lunar\Shipping\ShippingPlugin;
@@ -44,5 +48,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Order::observe(OrderConfirmationObserver::class);
+        UpdateStatusAction::configureUsing(function (UpdateStatusAction $action): void {
+            $action->schema(OrderStatusEmails::schema(false))
+                ->action(fn (Order $record, array $data) => OrderStatusEmails::update(new Collection([$record]), $data, false));
+        }, isImportant: true);
+        UpdateStatusBulkAction::configureUsing(function (UpdateStatusBulkAction $action): void {
+            $action->schema(OrderStatusEmails::schema(true))
+                ->action(fn (Collection $records, array $data) => OrderStatusEmails::update($records, $data, true));
+        }, isImportant: true);
     }
 }

@@ -23,7 +23,6 @@ use Lunar\Admin\Filament\Resources\OrderResource\Pages\ManageOrder;
 use Lunar\Admin\Support\Resources\BaseResource;
 use Lunar\Models\Language;
 use Lunar\Models\ProductVariant;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class DesignQuoteResource extends BaseResource
 {
@@ -171,17 +170,9 @@ class DesignQuoteResource extends BaseResource
                 }),
             Action::make('sendManualQuote')->label('Enviar presupuesto')->requiresConfirmation()
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->status === 'draft')
-                ->action(function (DesignQuote $record, Action $action): void {
-                    $record = app(ManualQuotePayments::class)->issue($record);
-                    try {
-                        app(DesignQuotes::class)->sendUpdate($record);
-                    } catch (TransportExceptionInterface $exception) {
-                        report($exception);
-                        Notification::make()->danger()->title('Presupuesto guardado, correo no enviado')
-                            ->body('Revisa la configuración y utiliza «Reenviar correo».')->send();
-                        $action->halt();
-                    }
-                    Notification::make()->success()->title('Correo aceptado por el servidor de envío')->send();
+                ->action(function (DesignQuote $record): void {
+                    app(ManualQuotePayments::class)->issue($record);
+                    Notification::make()->success()->title('Presupuesto guardado; correo pendiente de envío')->send();
                 }),
             Action::make('markSharePaid')->label('Marcar participación pagada')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual'
@@ -222,32 +213,17 @@ class DesignQuoteResource extends BaseResource
                         ->default(fn (DesignQuote $record): ?string => $record->vat_basis_points === null ? null : number_format($record->vat_basis_points / 100, 2, '.', '')),
                     Textarea::make('message')->label('Condiciones, diseño acordado y entrega')->required()->maxLength(5000)
                         ->default(fn (DesignQuote $record): ?string => $record->message),
-                ])->action(function (DesignQuote $record, array $data, Action $action): void {
-                    $quotes = app(DesignQuotes::class);
-                    $record = $quotes->issue($record, $data);
-                    try {
-                        $quotes->sendUpdate($record);
-                    } catch (TransportExceptionInterface $exception) {
-                        report($exception);
-                        Notification::make()->danger()->title('Presupuesto guardado, correo no enviado')
-                            ->body('El presupuesto ya está disponible en el enlace privado. Revisa el correo y utiliza «Reenviar correo».')->send();
-                        $action->halt();
-                    }
-                    Notification::make()->success()->title('Correo aceptado por el servidor de envío')->send();
+                ])->action(function (DesignQuote $record, array $data): void {
+                    app(DesignQuotes::class)->issue($record, $data);
+                    Notification::make()->success()->title('Presupuesto guardado; correo pendiente de envío')->send();
                 }),
             Action::make('resendQuote')->label('Reenviar correo')->requiresConfirmation()
                 ->visible(fn (DesignQuote $record): bool => $record->status !== 'draft')
-                ->action(function (DesignQuote $record, Action $action): void {
+                ->action(function (DesignQuote $record): void {
                     $quotes = app(DesignQuotes::class);
                     $quotes->authorizeStaff();
-                    try {
-                        $quotes->sendUpdate($record->fresh());
-                    } catch (TransportExceptionInterface $exception) {
-                        report($exception);
-                        Notification::make()->danger()->title('No se ha podido enviar el correo')->body('Revisa la configuración de correo y vuelve a intentarlo.')->send();
-                        $action->halt();
-                    }
-                    Notification::make()->success()->title('Correo aceptado por el servidor de envío')->send();
+                    app(OrderConfirmationEmails::class)->recordQuoteUpdate($record->fresh());
+                    Notification::make()->success()->title('Correo pendiente de envío')->send();
                 }),
             Action::make('reviewQuote')->label('Marcar en revisión')
                 ->visible(fn (DesignQuote $record): bool => $record->origin === 'design' && in_array($record->status, ['requested', 'quoted'], true))

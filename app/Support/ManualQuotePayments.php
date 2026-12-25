@@ -2,14 +2,12 @@
 
 namespace App\Support;
 
-use App\Mail\QuotePaymentReviewMail;
 use App\Models\DesignQuote;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +33,7 @@ class ManualQuotePayments
                 'offered_at' => now(),
                 'emailed_at' => null,
             ]);
+            app(OrderConfirmationEmails::class)->recordQuoteUpdate($quote);
 
             return $quote;
         });
@@ -342,13 +341,7 @@ class ManualQuotePayments
         DesignQuote::query()->where('origin', 'manual')->where('status', 'payment_review')
             ->whereNull('payment_review_notified_at')->orderBy('id')->chunkById(100, function ($quotes): void {
                 foreach ($quotes as $quote) {
-                    $email = config('services.quote_alert_email');
-                    if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                        throw new RuntimeException('QUOTE_ALERT_EMAIL must be configured for quote payment reviews.');
-                    }
-                    app(QuoteMailDelivery::class)->ensureConfigured();
-                    Mail::to($email)->send(new QuotePaymentReviewMail($quote));
-                    $quote->update(['payment_review_notified_at' => now()]);
+                    app(OrderConfirmationEmails::class)->recordQuoteReview($quote);
                 }
             });
     }
@@ -406,6 +399,7 @@ class ManualQuotePayments
             'payment_review_reason' => $reason,
             'payment_review_notified_at' => null,
         ]);
+        app(OrderConfirmationEmails::class)->recordQuoteReview($quote);
     }
 
     private function resolveExpiredAttempt(object $attempt): bool

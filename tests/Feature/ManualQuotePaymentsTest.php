@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\OrderStatusMail;
 use App\Mail\QuotePaymentReviewMail;
 use App\Models\DesignQuote;
 use App\Support\DesignQuoteMail;
@@ -9,9 +10,11 @@ use App\Support\ManageDesignQuotes;
 use App\Support\ManualQuoteDrafts;
 use App\Support\ManualQuotePayments;
 use App\Support\OrderConfirmationEmails;
+use App\Support\OrderStatusEmails;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +24,8 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Lunar\Admin\Filament\Resources\OrderResource\Pages\ListOrders;
+use Lunar\Admin\Filament\Resources\OrderResource\Pages\ManageOrder;
 use Lunar\Admin\Models\Staff;
 use Lunar\FieldTypes\Text;
 use Lunar\Models\Channel;
@@ -41,6 +46,103 @@ class ManualQuotePaymentsTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_staff_can_choose_recipients_and_queue_a_status_message(): void
+    {
+        $quote = $this->issued();
+        $this->postAcceptance($quote, ['payment_method' => 'bank-transfer'])->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+        Mail::fake();
+        auth()->shouldUse('staff');
+
+        Livewire::test(ManageOrder::class, ['record' => $order->getRouteKey()])
+            ->callAction('update_status', [
+                'status' => 'dispatched',
+                'recipient_addresses' => ['ana@example.test'],
+                'additional_email' => 'other@example.test',
+                'additional_content' => 'El paquete sale hoy.',
+            ])->assertHasNoErrors();
+
+        $this->assertSame('dispatched', $order->fresh()->status);
+        $this->assertSame(2, DB::table('customer_confirmation_emails')->where('type', 'like', 'order-status:%')->count());
+        Mail::assertNothingSent();
+        $order->update(['status' => 'payment-review']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(OrderStatusMail::class, function (OrderStatusMail $mail): bool {
+            $mail->assertSeeInHtml('El paquete sale hoy.');
+            $mail->assertSeeInHtml('Enviado');
+
+            return $mail->hasTo('ana@example.test')
+                && $mail->statusLabel === 'Enviado' && $mail->message === 'El paquete sale hoy.';
+        });
+        Mail::assertSent(OrderStatusMail::class, fn (OrderStatusMail $mail): bool => $mail->hasTo('other@example.test'));
+    }
+
+    public function test_status_changes_without_recipients_do_not_queue_status_email(): void
+    {
+        $quote = $this->issued();
+        $this->postAcceptance($quote, ['payment_method' => 'bank-transfer'])->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+        auth()->shouldUse('staff');
+
+        Livewire::test(ManageOrder::class, ['record' => $order->getRouteKey()])
+            ->callAction('update_status', ['status' => 'dispatched'])->assertHasNoErrors();
+
+        $this->assertSame('dispatched', $order->fresh()->status);
+        $this->assertSame(0, DB::table('customer_confirmation_emails')->where('type', 'like', 'order-status:%')->count());
+    }
+
+    public function test_bulk_status_update_queues_only_selected_notifications_and_retries_failures(): void
+    {
+        $quote = $this->issued();
+        $this->postAcceptance($quote, ['payment_method' => 'bank-transfer'])->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+        Mail::fake();
+        Exceptions::fake();
+        auth()->shouldUse('staff');
+
+        Livewire::test(ListOrders::class)
+            ->callTableBulkAction('update_status', [$order], [
+                'status' => 'dispatched',
+                'notify_customer' => true,
+                'additional_content' => 'Enviado.',
+            ])->assertHasNoErrors();
+
+        $this->assertSame('dispatched', $order->fresh()->status);
+        $pending = DB::table('customer_confirmation_emails')->where('type', 'like', 'order-status:%')->sole();
+        config(['mail.default' => 'log']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        $this->assertSame(1, DB::table('customer_confirmation_emails')->where('id', $pending->id)->value('attempts'));
+        $this->assertNull(DB::table('customer_confirmation_emails')->where('id', $pending->id)->value('sent_at'));
+        Mail::assertNothingSent();
+
+        config(['mail.default' => 'smtp']);
+        $this->travel(5)->minutes();
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(OrderStatusMail::class, fn (OrderStatusMail $mail): bool => $mail->hasTo('ana@example.test'));
+        $this->assertNotNull(DB::table('customer_confirmation_emails')->where('id', $pending->id)->value('sent_at'));
+    }
+
+    public function test_status_update_rejects_unselected_addresses_and_unauthorized_staff(): void
+    {
+        $quote = $this->issued();
+        $this->postAcceptance($quote, ['payment_method' => 'bank-transfer'])->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+        $initialStatus = $order->status;
+
+        try {
+            OrderStatusEmails::update(new Collection([$order]), [
+                'status' => 'dispatched', 'recipient_addresses' => ['foreign@example.test'],
+            ], false);
+            $this->fail('A foreign recipient must not be accepted as a contact address.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('recipient_addresses', $exception->errors());
+        }
+        $this->assertSame($initialStatus, $order->fresh()->status);
+        $this->actingAs(Staff::factory()->create(['admin' => false]), 'staff');
+        $this->expectException(HttpException::class);
+        OrderStatusEmails::update(new Collection([$order]), ['status' => 'dispatched'], true);
+    }
+
     public function test_staff_can_send_a_manual_quote_with_the_agreed_prices(): void
     {
         $quote = $this->draft();
@@ -52,6 +154,8 @@ class ManualQuotePaymentsTest extends TestCase
 
         $this->assertSame('quoted', $quote->fresh()->status);
         $this->assertSame(4417, $quote->fresh()->total_amount);
+        Mail::assertNothingSent();
+        app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->hasTo('ana@example.test'));
         $this->get($quote->customerUrl())->assertOk()->assertSee('44,17 €')->assertSee('Pago compartido');
         $this->assertDatabaseCount('lunar_orders', 0);
@@ -59,7 +163,7 @@ class ManualQuotePaymentsTest extends TestCase
 
     #[TestWith(['log'])]
     #[TestWith(['array'])]
-    public function test_non_sending_mailer_warns_staff_and_allows_the_quote_to_be_resent_after_configuration(string $mailer): void
+    public function test_non_sending_mailer_retries_the_quote_after_configuration(string $mailer): void
     {
         $quote = $this->draft();
         config(['mail.default' => $mailer]);
@@ -68,14 +172,16 @@ class ManualQuotePaymentsTest extends TestCase
 
         Livewire::test(ManageDesignQuotes::class)
             ->callAction(TestAction::make('sendManualQuote')->table($quote));
-        Notification::assertNotified('Presupuesto guardado, correo no enviado');
+        Notification::assertNotified('Presupuesto guardado; correo pendiente de envío');
         $this->assertSame('quoted', $quote->fresh()->status);
         $this->assertNull($quote->fresh()->emailed_at);
         Mail::assertNothingSent();
 
+        app(OrderConfirmationEmails::class)->sendPending();
+        Exceptions::assertReported(TransportException::class);
         config(['mail.default' => 'smtp']);
-        Livewire::test(ManageDesignQuotes::class)
-            ->callAction(TestAction::make('resendQuote')->table($quote))->assertHasNoErrors();
+        $this->travel(5)->minutes();
+        app(OrderConfirmationEmails::class)->sendPending();
         $this->assertNotNull($quote->fresh()->emailed_at);
         Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->hasTo('ana@example.test'));
     }
@@ -87,16 +193,16 @@ class ManualQuotePaymentsTest extends TestCase
         $this->travel(2)->days();
         config(['mail.default' => 'failover']);
         Mail::fake();
-        try {
-            app(ManualQuotePayments::class)->checkReviews();
-            $this->fail('El transporte de respaldo log no debe considerarse un envío real.');
-        } catch (TransportException $exception) {
-            $this->assertSame('payment_review', $quote->fresh()->status);
-            $this->assertNull($quote->fresh()->payment_review_notified_at);
-            Mail::assertNothingSent();
-        }
-        config(['mail.default' => 'smtp']);
+        Exceptions::fake();
         app(ManualQuotePayments::class)->checkReviews();
+        app(OrderConfirmationEmails::class)->sendPending();
+        $this->assertSame('payment_review', $quote->fresh()->status);
+        $this->assertNull($quote->fresh()->payment_review_notified_at);
+        Mail::assertNothingSent();
+        Exceptions::assertReported(TransportException::class);
+        config(['mail.default' => 'smtp']);
+        $this->travel(5)->minutes();
+        app(OrderConfirmationEmails::class)->sendPending();
         $this->assertNotNull($quote->fresh()->payment_review_notified_at);
         Mail::assertSent(QuotePaymentReviewMail::class, fn ($mail): bool => $mail->hasTo('alerts@example.test'));
     }
@@ -145,7 +251,8 @@ class ManualQuotePaymentsTest extends TestCase
 
         $this->assertSame('payment-received', Order::query()->sole()->fresh()->status);
         $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'payment']);
-        $this->assertDatabaseCount('customer_confirmation_emails', 2);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'order']);
+        $this->assertDatabaseCount('customer_confirmation_emails', 3);
         $this->assertSame('accepted', $quote->fresh()->status);
         $this->assertDatabaseCount('lunar_transactions', 1);
         $this->assertDatabaseHas('lunar_transactions', ['amount' => 4417, 'reference' => 'pi_test_1']);
@@ -186,7 +293,7 @@ class ManualQuotePaymentsTest extends TestCase
             $attempt = DB::table('manual_quote_payment_attempts')->where('manual_quote_share_id', $share->id)->sole();
             $this->postWebhook($share, $attempt, $index + 1)->assertNoContent();
             $this->assertDatabaseCount('lunar_orders', 0);
-            $this->assertDatabaseCount('customer_confirmation_emails', 0);
+            $this->assertDatabaseMissing('customer_confirmation_emails', ['type' => 'payment']);
         }
         $payments->markManual($quote, $shares[2]->id);
 
@@ -237,12 +344,20 @@ class ManualQuotePaymentsTest extends TestCase
         $this->travel(2)->days();
         $this->artisan('quotes:check-payments')->assertSuccessful();
         $this->artisan('quotes:check-payments')->assertSuccessful();
+        Mail::assertNothingSent();
+        $this->artisan('confirmations:send')->assertSuccessful();
 
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertNotNull($quote->fresh()->payment_review_notified_at);
         Mail::assertSent(QuotePaymentReviewMail::class, fn ($mail): bool => $mail->hasTo('alerts@example.test'));
         Mail::assertSentCount(1);
         $this->assertDatabaseCount('lunar_orders', 0);
+
+        $quote->refresh()->update(['payment_review_notified_at' => null, 'payment_review_reason' => 'Nueva incidencia']);
+        $this->artisan('quotes:check-payments')->assertSuccessful();
+        $this->artisan('quotes:check-payments')->assertSuccessful();
+        $this->artisan('confirmations:send')->assertSuccessful();
+        Mail::assertSentCount(2);
     }
 
     public function test_payment_completion_without_stock_is_kept_for_review(): void
@@ -428,6 +543,7 @@ class ManualQuotePaymentsTest extends TestCase
         $this->postAcceptance($quote, ['payment_method' => 'stripe'])->assertSessionHasErrors('payment');
         $this->travel(23)->hours();
         $this->artisan('quotes:check-payments')->assertSuccessful();
+        $this->artisan('confirmations:send')->assertSuccessful();
 
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertStringContainsString('Stripe', $quote->fresh()->payment_review_reason);

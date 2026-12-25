@@ -4,7 +4,6 @@ namespace App\Livewire\Components;
 
 use App\Models\DesignQuote;
 use App\Support\DesignQuotes;
-use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use App\Support\StorefrontCatalog;
 use Illuminate\Database\Eloquent\Collection;
@@ -27,7 +26,6 @@ use Lunar\Models\Contracts\Currency;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductVariant;
 use RuntimeException;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
 class AddToCart extends Component
@@ -279,12 +277,6 @@ class AddToCart extends Component
         RateLimiter::hit($ipKey, 3600);
         $quote = $quotes->request($this->purchasable->product, $data);
         $this->submittedQuoteId = $quote->id;
-        try {
-            app(OrderConfirmationEmails::class)->sendQuoteRequest($quote);
-        } catch (TransportExceptionInterface $exception) {
-            report($exception);
-            session()->flash('quote-mail-error', 'La solicitud está guardada, pero no hemos podido enviarte el correo. Volveremos a intentarlo. Conserva este enlace privado y contacta con la tienda.');
-        }
         $this->redirect($quote->customerUrl());
     }
 
