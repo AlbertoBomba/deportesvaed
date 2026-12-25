@@ -359,8 +359,14 @@ class ManualQuotePayments
         if ($order) {
             app(ManualQuoteOrders::class)->recordPayments($quote, $order);
         }
-        if ($quote->status === 'payment_review'
-            || DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->whereNull('paid_at')->exists()) {
+        if (DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->whereNull('paid_at')->exists()) {
+            return;
+        }
+        if ($quote->status === 'payment_review') {
+            $order
+                ? app(OrderConfirmationEmails::class)->recordOrder($order, 'payment')
+                : app(OrderConfirmationEmails::class)->recordQuotePayment($quote);
+
             return;
         }
         try {
@@ -369,6 +375,7 @@ class ManualQuotePayments
             );
         } catch (ValidationException $exception) {
             $this->review($quote, 'Los pagos están completos, pero no se ha podido crear el pedido: '.implode(' ', $exception->errors()['accept'] ?? []));
+            app(OrderConfirmationEmails::class)->recordQuotePayment($quote);
 
             return;
         }
@@ -379,6 +386,7 @@ class ManualQuotePayments
             } catch (ValidationException $exception) {
                 $order->update(['status' => 'payment-review']);
                 $this->review($quote, 'Se ha recibido el pago, pero el pedido no tiene existencias suficientes o los productos han cambiado.');
+                app(OrderConfirmationEmails::class)->recordOrder($order, 'payment');
 
                 return;
             }
@@ -387,6 +395,7 @@ class ManualQuotePayments
             'status' => $order->status === 'awaiting-payment' ? 'payment-received' : $order->status,
             'placed_at' => $order->placed_at ?? now(),
         ]);
+        app(OrderConfirmationEmails::class)->recordOrder($order, 'payment');
         $quote->update(['status' => 'accepted']);
     }
 

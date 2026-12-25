@@ -5,6 +5,13 @@ Hola {{ $quote->name }}:
 
 Estado: **{{ \App\Models\DesignQuote::STATUSES[$quote->status] }}**.
 
+@if ($paymentReceived)
+Hemos recibido todos los pagos del presupuesto por **{{ $quote->formattedTotal() }}**.
+@if ($quote->status === 'payment_review')
+El presupuesto necesita revisión antes de tramitar el pedido.
+@endif
+@endif
+
 Producto: {{ $quote->product_name }}.
 
 @foreach ($quote->garments as $garment)

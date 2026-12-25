@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Observers\OrderConfirmationObserver;
 use App\Support\DesignQuoteResource;
 use App\Support\OrderPersonalizationExtension;
 use App\Support\ProductVariantsExtension;
@@ -15,6 +16,7 @@ use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductPricing;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductVariants;
 use Lunar\Admin\Filament\Resources\ProductVariantResource\Pages\ManageVariantPricing;
 use Lunar\Admin\Support\Facades\LunarPanel;
+use Lunar\Models\Order;
 use Lunar\Shipping\ShippingPlugin;
 
 class AppServiceProvider extends ServiceProvider
@@ -41,6 +43,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Order::observe(OrderConfirmationObserver::class);
     }
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\ManualQuotePayments;
+use App\Support\OrderConfirmationEmails;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -14,3 +15,9 @@ Artisan::command('quotes:check-payments', function (ManualQuotePayments $payment
 })->purpose('Revisar pagos de presupuestos vencidos o pendientes de atención');
 
 Schedule::command('quotes:check-payments')->everyMinute()->withoutOverlapping();
+
+Artisan::command('confirmations:send', function (OrderConfirmationEmails $emails): void {
+    $emails->sendPending();
+})->purpose('Enviar y reintentar confirmaciones de pedidos y solicitudes');
+
+Schedule::command('confirmations:send')->everyMinute()->withoutOverlapping(10);

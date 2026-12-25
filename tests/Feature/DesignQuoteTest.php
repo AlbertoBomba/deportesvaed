@@ -7,12 +7,14 @@ use App\Models\DesignQuote;
 use App\Support\DesignQuoteMail;
 use App\Support\DesignQuoteResource;
 use App\Support\ManageDesignQuotes;
+use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Transport\SesTransport;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -342,6 +344,15 @@ class DesignQuoteTest extends TestCase
         Storage::disk('local')->assertExists($quote->images[0]['path']);
         $this->get($quote->customerUrl())->assertOk()->assertSee('La solicitud está guardada, pero no hemos podido enviarte el correo.');
         Exceptions::assertReported(TransportException::class);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-request', 'sent_at' => null]);
+        Mail::shouldReceive('getDefaultDriver')->andReturn('array');
+        Mail::fake();
+        config(['mail.default' => 'smtp']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->hasTo('ana@example.test'));
+        Mail::assertSentCount(1);
+        $this->assertNotNull($quote->fresh()->emailed_at);
     }
 
     public function test_a_failed_quote_email_can_be_retried_without_changing_the_offer(): void
@@ -368,6 +379,24 @@ class DesignQuoteTest extends TestCase
         $this->assertNotNull($quote->fresh()->emailed_at);
         $this->assertSame(1, $quote->fresh()->revision);
         Mail::assertSent(DesignQuoteMail::class);
+    }
+
+    public function test_pending_request_email_is_cancelled_if_a_newer_offer_exists(): void
+    {
+        $variant = $this->prepareProduct();
+        $quote = $this->quote($variant);
+        $emails = app(OrderConfirmationEmails::class);
+        $emails->recordQuoteRequest($quote);
+        $quote->update(['status' => 'quoted']);
+        Mail::fake();
+
+        $emails->sendPending();
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseHas('customer_confirmation_emails', [
+            'design_quote_id' => $quote->id, 'type' => 'quote-request', 'sent_at' => null,
+        ]);
+        $this->assertNotNull(DB::table('customer_confirmation_emails')->where('design_quote_id', $quote->id)->value('cancelled_at'));
     }
 
     public function test_rejected_quotes_do_not_create_orders_and_cannot_be_reissued(): void

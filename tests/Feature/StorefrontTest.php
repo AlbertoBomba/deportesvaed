@@ -10,7 +10,9 @@ use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
 use App\Livewire\ProductPage;
+use App\Mail\OrderConfirmationMail;
 use App\Pipelines\AddPersonalizationPrice;
+use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use Database\Seeders\ProductPersonalizationSeeder;
 use DOMDocument;
@@ -21,7 +23,9 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -1911,6 +1915,8 @@ class StorefrontTest extends TestCase
     public function test_offline_order_uses_existing_shipping_and_confirmation_is_session_scoped(): void
     {
         $this->prepareStorefront();
+        config(['mail.default' => 'smtp', 'services.stripe.secret' => null, 'services.stripe.webhook_secret' => null]);
+        Mail::fake();
         $variant = $this->variant();
         CartSession::manager()->add($variant);
         ShippingManifest::addOption(new ShippingOption(
@@ -1937,6 +1943,20 @@ class StorefrontTest extends TestCase
         $this->assertSame('ES00 0000 0000 0000 0000 0000', data_get($order->meta, 'bank_transfer.iban'));
         $this->assertNotNull($order->placed_at);
         $this->assertSame(2500, $order->total->value);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'order', 'sent_at' => null]);
+        $this->assertDatabaseMissing('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'payment']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(OrderConfirmationMail::class, function (OrderConfirmationMail $mail) use ($order): bool {
+            $mail->assertSeeInHtml('pendiente hasta que comprobemos la transferencia');
+            $mail->assertSeeInHtml('ES00 0000 0000 0000 0000 0000');
+
+            return $mail->type === 'order' && $mail->hasTo('customer@example.com') && $mail->order->is($order);
+        });
+        $order->update(['status' => 'payment-received']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->type === 'payment' && $mail->hasTo('customer@example.com'));
+        Mail::assertSentCount(2);
         $this->assertDatabaseHas('lunar_order_lines', [
             'order_id' => $order->id, 'identifier' => $variant->sku, 'quantity' => 1,
         ]);
@@ -2013,6 +2033,8 @@ class StorefrontTest extends TestCase
     public function test_stripe_webhook_marks_the_order_paid_once_and_rejects_invalid_signatures(): void
     {
         $order = $this->startStripeCheckout();
+        config(['mail.default' => 'smtp']);
+        Mail::fake();
         $event = [
             'id' => 'evt_test_checkout',
             'type' => 'checkout.session.completed',
@@ -2038,6 +2060,7 @@ class StorefrontTest extends TestCase
         $this->postStripeWebhook($payload, $signature)->assertStatus(400);
         $this->assertSame('awaiting-payment', $order->fresh()->status);
         $this->assertDatabaseCount('lunar_transactions', 0);
+        $this->assertDatabaseMissing('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'payment']);
 
         $event['data']['object']['amount_total'] = 1999;
         $this->postStripeWebhook(json_encode($event, JSON_THROW_ON_ERROR))->assertStatus(400);
@@ -2045,12 +2068,17 @@ class StorefrontTest extends TestCase
 
         $event['data']['object']['amount_total'] = 2000;
         $payload = json_encode($event, JSON_THROW_ON_ERROR);
-        $this->postStripeWebhook($payload)->assertNoContent();
         $order->update(['status' => 'dispatched']);
+        $this->postStripeWebhook($payload)->assertNoContent();
         $this->postStripeWebhook($payload)->assertNoContent();
 
         $this->assertSame('dispatched', $order->fresh()->status);
         $this->assertDatabaseCount('lunar_transactions', 1);
+        $this->assertDatabaseCount('customer_confirmation_emails', 2);
+        app(OrderConfirmationEmails::class)->sendPending();
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->type === 'payment' && $mail->hasTo('customer@example.com'));
+        Mail::assertSentCount(2);
         $this->assertDatabaseHas('lunar_transactions', [
             'order_id' => $order->id,
             'driver' => 'stripe',
@@ -2060,6 +2088,26 @@ class StorefrontTest extends TestCase
             'success' => true,
         ]);
         $this->get('/checkout/success')->assertOk()->assertSee('Pago recibido');
+    }
+
+    public function test_failed_order_confirmation_is_retried_after_mail_is_configured(): void
+    {
+        $order = $this->startStripeCheckout();
+        config(['mail.default' => 'log']);
+        Mail::fake();
+        Exceptions::fake();
+
+        app(OrderConfirmationEmails::class)->sendPending();
+
+        $this->assertDatabaseHas('customer_confirmation_emails', [
+            'order_id' => $order->id, 'type' => 'order', 'sent_at' => null, 'attempts' => 1,
+        ]);
+        Mail::assertNothingSent();
+        config(['mail.default' => 'smtp']);
+        $this->travel(5)->minutes();
+        $this->artisan('confirmations:send')->assertSuccessful();
+        Mail::assertSent(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->type === 'order');
+        $this->assertNotNull(DB::table('customer_confirmation_emails')->where('order_id', $order->id)->value('sent_at'));
     }
 
     #[TestWith(['account_holder'])]

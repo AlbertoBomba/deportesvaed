@@ -4,6 +4,7 @@ namespace App\Livewire\Components;
 
 use App\Models\DesignQuote;
 use App\Support\DesignQuotes;
+use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use App\Support\StorefrontCatalog;
 use Illuminate\Database\Eloquent\Collection;
@@ -279,10 +280,10 @@ class AddToCart extends Component
         $quote = $quotes->request($this->purchasable->product, $data);
         $this->submittedQuoteId = $quote->id;
         try {
-            $quotes->sendUpdate($quote);
+            app(OrderConfirmationEmails::class)->sendQuoteRequest($quote);
         } catch (TransportExceptionInterface $exception) {
             report($exception);
-            session()->flash('quote-mail-error', 'La solicitud está guardada, pero no hemos podido enviarte el correo. Conserva este enlace privado y contacta con la tienda.');
+            session()->flash('quote-mail-error', 'La solicitud está guardada, pero no hemos podido enviarte el correo. Volveremos a intentarlo. Conserva este enlace privado y contacta con la tienda.');
         }
         $this->redirect($quote->customerUrl());
     }

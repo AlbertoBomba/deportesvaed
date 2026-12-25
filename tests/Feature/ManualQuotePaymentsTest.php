@@ -8,6 +8,7 @@ use App\Support\DesignQuoteMail;
 use App\Support\ManageDesignQuotes;
 use App\Support\ManualQuoteDrafts;
 use App\Support\ManualQuotePayments;
+use App\Support\OrderConfirmationEmails;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -143,6 +144,8 @@ class ManualQuotePaymentsTest extends TestCase
         $this->postWebhook($share, $attempt, 1)->assertNoContent();
 
         $this->assertSame('payment-received', Order::query()->sole()->fresh()->status);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'payment']);
+        $this->assertDatabaseCount('customer_confirmation_emails', 2);
         $this->assertSame('accepted', $quote->fresh()->status);
         $this->assertDatabaseCount('lunar_transactions', 1);
         $this->assertDatabaseHas('lunar_transactions', ['amount' => 4417, 'reference' => 'pi_test_1']);
@@ -183,12 +186,15 @@ class ManualQuotePaymentsTest extends TestCase
             $attempt = DB::table('manual_quote_payment_attempts')->where('manual_quote_share_id', $share->id)->sole();
             $this->postWebhook($share, $attempt, $index + 1)->assertNoContent();
             $this->assertDatabaseCount('lunar_orders', 0);
+            $this->assertDatabaseCount('customer_confirmation_emails', 0);
         }
         $payments->markManual($quote, $shares[2]->id);
 
         $order = Order::query()->sole();
         $this->assertSame(4417, $order->total->value);
         $this->assertSame('payment-received', $order->status);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'order']);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'payment']);
         $this->assertSame('accepted', $quote->fresh()->status);
         $this->assertSame(4417, $order->transactions->sum('amount.value'));
         $this->assertDatabaseCount('lunar_transactions', 3);
@@ -242,6 +248,7 @@ class ManualQuotePaymentsTest extends TestCase
     public function test_payment_completion_without_stock_is_kept_for_review(): void
     {
         $quote = $this->issued();
+        Mail::fake();
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
         ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->update(['stock' => 0]);
         $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
@@ -252,6 +259,13 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertDatabaseCount('lunar_orders', 0);
         $this->assertSame(2, DB::table('manual_quote_shares')->whereNotNull('paid_at')->count());
+        $this->assertDatabaseHas('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-payment']);
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(DesignQuoteMail::class, function (DesignQuoteMail $mail): bool {
+            $mail->assertSeeInHtml('necesita revisión');
+
+            return $mail->paymentReceived && $mail->hasTo('ana@example.test');
+        });
     }
 
     public function test_shared_payment_cannot_start_if_the_stock_is_already_unavailable(): void
@@ -277,6 +291,7 @@ class ManualQuotePaymentsTest extends TestCase
 
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertSame('payment-review', Order::query()->sole()->status);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'payment']);
         $this->assertDatabaseHas('lunar_transactions', ['amount' => 4417, 'reference' => 'pi_test_1']);
     }
 
@@ -320,6 +335,7 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertSame('payment_review', $quote->fresh()->status);
         $this->assertNotNull(DB::table('manual_quote_shares')->where('id', $shares[0]->id)->value('paid_at'));
         $this->assertDatabaseCount('lunar_orders', 0);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-payment']);
     }
 
     public function test_an_expired_unpaid_stripe_session_can_be_replaced_after_checking_stripe(): void

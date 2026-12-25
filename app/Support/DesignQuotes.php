@@ -55,7 +55,7 @@ class DesignQuotes
                     $images[] = ['path' => $path, 'name' => $image->getClientOriginalName()];
                 }
 
-                return DesignQuote::create([
+                $quote = DesignQuote::create([
                     'product_id' => $product->id,
                     'channel_id' => CartSession::getChannel()->id,
                     'product_name' => $product->translateAttribute('name'),
@@ -67,6 +67,9 @@ class DesignQuotes
                     'images' => $images,
                     'status' => 'requested',
                 ]);
+                app(OrderConfirmationEmails::class)->recordQuoteRequest($quote);
+
+                return $quote;
             });
         } catch (Throwable $exception) {
             if ($paths && ! Storage::disk('local')->delete($paths)) {

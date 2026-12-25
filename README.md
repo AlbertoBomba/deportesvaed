@@ -47,7 +47,8 @@ Para desarrollo de estilos tambien puedes usar `npm run dev`.
   pendiente. Configura `BANK_TRANSFER_ACCOUNT_HOLDER` y `BANK_TRANSFER_IBAN`
   en el entorno antes de aceptar pedidos; el cliente verá los datos, el importe
   y la referencia al confirmar. Comprueba la transferencia y actualiza el estado
-  manualmente en Lunar. No se envían instrucciones por correo automáticamente.
+  manualmente en Lunar. La confirmación del pedido incluye las instrucciones de
+  transferencia; la confirmación de pago se envía al marcarlo como recibido.
 - La tarjeta utiliza Stripe Checkout. Configura `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET` y `STRIPE_TEST_MODE` según el entorno, y registra el
   webhook `/stripe/webhook` para `checkout.session.completed`. Comprueba primero
@@ -183,10 +184,24 @@ Supervisa los errores del scheduler y del correo; si falla un aviso, se vuelve
 a intentar en la siguiente ejecución. No ejecutes una migración en producción
 sin una copia de seguridad y sin comprobar antes el entorno.
 
+Las confirmaciones de pedido y pago se guardan en la base de datos y la tarea
+`confirmations:send` las envía cada minuto. El pago con tarjeta se confirma
+únicamente tras recibir y validar el webhook de Stripe; el de transferencia,
+cuando el personal cambia el pedido a **Pago recibido**. Los pagos compartidos
+se confirman al completar todas las participaciones. Si falla un envío programado,
+se registra el error y se vuelve a intentar después de cinco minutos. También se
+reintenta la confirmación inicial de una solicitud de diseño si falló al enviarse.
+Supervisa el scheduler y los registros: la aceptación por el proveedor no garantiza
+la entrega, y un fallo tras la aceptación puede causar un correo duplicado.
+Solo se generan confirmaciones para operaciones nuevas, no para pedidos anteriores.
+Antes de activar esta versión, haz una copia de seguridad y ejecuta la migración
+pendiente en el entorno correcto; después comprueba el scheduler y el correo real.
+
 Configura `APP_URL` con el dominio público correcto, un transportador de correo
-real y los datos de transferencia bancaria. Los correos se envían de forma
-síncrona, sin requerir un worker. Si falla el transporte, la solicitud/presupuesto
-permanece guardado y se muestra un aviso para reenviarlo.
+real y los datos de transferencia bancaria. No se requiere un worker de colas:
+las confirmaciones usan el scheduler y los envíos manuales de presupuestos son
+síncronos. Si falla el envío manual de un presupuesto, permanece guardado y se
+muestra un aviso para reenviarlo.
 Los transportes `log` y `array` no envían correo; tampoco utilices un transporte
 compuesto que los incluya como respaldo para presupuestos. Si usas SMTP, configura
 en el `.env` del servidor `MAIL_MAILER=smtp` y los valores `MAIL_HOST`, `MAIL_PORT`,

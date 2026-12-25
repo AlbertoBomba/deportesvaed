@@ -17,7 +17,7 @@ class DesignQuoteMail extends Mailable
     /**
      * Create a new message instance.
      */
-    public function __construct(public DesignQuote $quote) {}
+    public function __construct(public DesignQuote $quote, public bool $paymentReceived = false) {}
 
     /**
      * Get the message envelope.
@@ -25,7 +25,7 @@ class DesignQuoteMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: ($this->quote->origin === 'manual' ? 'Presupuesto #' : 'Presupuesto de diseño #')
+            subject: ($this->paymentReceived ? 'Pago recibido del presupuesto #' : ($this->quote->origin === 'manual' ? 'Presupuesto #' : 'Presupuesto de diseño #'))
                 .$this->quote->id.' — '.DesignQuote::STATUSES[$this->quote->status],
         );
     }

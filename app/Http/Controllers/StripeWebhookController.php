@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\ManualQuotePayments;
+use App\Support\OrderConfirmationEmails;
 use App\Support\StripeCheckout;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -107,6 +108,7 @@ class StripeWebhookController extends Controller
                 'placed_at' => $order->placed_at ?? now(),
                 'meta' => $meta,
             ]);
+            app(OrderConfirmationEmails::class)->recordOrder($order, 'payment');
 
             return true;
         });

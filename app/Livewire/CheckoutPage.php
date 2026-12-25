@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Support\ProductPersonalization;
 use App\Support\StripeCheckout;
+use App\Support\OrderConfirmationEmails;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
@@ -143,7 +144,7 @@ class CheckoutPage extends Component
         $this->determineCheckoutStep();
     }
 
-    public function checkout(StripeCheckout $stripeCheckout): void
+    public function checkout(StripeCheckout $stripeCheckout, OrderConfirmationEmails $confirmationEmails): void
     {
         $cart = $this->cart;
         abort_unless($cart && $cart->lines->isNotEmpty(), 404);
@@ -156,7 +157,7 @@ class CheckoutPage extends Component
         }
 
         try {
-            $checkout = DB::transaction(function () use ($cart, $stripeCheckout): array {
+            $checkout = DB::transaction(function () use ($cart, $stripeCheckout, $confirmationEmails): array {
                 $cart = Cart::query()->lockForUpdate()->findOrFail($cart->id);
                 abort_if($cart->completedOrders()->exists(), 409);
 
@@ -231,6 +232,8 @@ class CheckoutPage extends Component
                     ]);
                 }
 
+                $confirmationEmails->recordOrder($order, 'order');
+
                 return ['order_id' => $payment->orderId, 'payment_method' => 'bank-transfer'];
             });
         } catch (CartException $exception) {
@@ -253,11 +256,15 @@ class CheckoutPage extends Component
                     'expires_at' => $session['expires_at'],
                 ];
 
-                $order->update([
-                    'status' => 'awaiting-payment',
-                    'placed_at' => now(),
-                    'meta' => $meta,
-                ]);
+                DB::transaction(function () use ($order, $meta, $confirmationEmails): void {
+                    $order->update([
+                        'status' => 'awaiting-payment',
+                        'placed_at' => now(),
+                        'meta' => $meta,
+                    ]);
+
+                    $confirmationEmails->recordOrder($order, 'order');
+                });
             } catch (ConnectionException|RequestException $exception) {
                 report($exception);
                 $this->addError('checkout', 'No se pudo iniciar el pago con tarjeta. Inténtalo de nuevo.');
