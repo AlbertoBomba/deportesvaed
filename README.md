@@ -184,7 +184,9 @@ Supervisa los errores del scheduler y del correo; si falla un aviso, se vuelve
 a intentar en la siguiente ejecución. No ejecutes una migración en producción
 sin una copia de seguridad y sin comprobar antes el entorno.
 
-Las confirmaciones de pedido y pago se guardan en la base de datos y la tarea
+Al completar el checkout, la confirmación del pedido se registra junto con el
+pedido de transferencia autorizado o la sesión de Stripe creada. Las
+confirmaciones de pedido y pago se guardan en la base de datos y la tarea
 `confirmations:send` las envía cada minuto. El pago con tarjeta se confirma
 únicamente tras recibir y validar el webhook de Stripe; el de transferencia,
 cuando el personal cambia el pedido a **Pago recibido**. Los pagos compartidos
