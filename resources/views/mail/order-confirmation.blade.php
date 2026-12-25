@@ -30,5 +30,5 @@ Concepto: {{ $order->reference }}
 Te enviaremos una confirmación cuando Stripe confirme el pago.
 @endif
 
-{{ config('app.name') }}
+El equipo de Deportes VAED
 </x-mail::message>

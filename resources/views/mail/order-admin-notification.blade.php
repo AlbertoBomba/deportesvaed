@@ -44,5 +44,5 @@ Pedido sin dirección de envío. Dirección de facturación: {{ $destination?->l
   - Importe: {{ $line->total->formatted() }}
 @endforeach
 
-{{ config('app.name') }}
+Deportes VAED
 </x-mail::message>

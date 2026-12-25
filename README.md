@@ -34,6 +34,13 @@ composer run dev
 Configura `APP_NAME` en tu entorno para mostrar el nombre de la tienda.
 Para desarrollo de estilos tambien puedes usar `npm run dev`.
 
+Los correos utilizan `MAIL_FROM_NAME` como nombre del remitente (por defecto,
+Deportes VAED) y `APP_URL` para el logotipo y los enlaces. Cuando WhatsApp esté
+disponible, configura `MAIL_WHATSAPP_URL` con su enlace completo `https://wa.me/`
+y el número internacional, sin signos ni espacios. Sin ese valor no se muestra.
+Tras modificar la configuración en producción, limpia o regenera su caché y
+reinicia los procesos de larga duración. Revisa los textos legales antes de publicar.
+
 ### Catalogo y checkout
 
 - Utiliza los datos existentes: no ejecutes los seeders de la demo ni

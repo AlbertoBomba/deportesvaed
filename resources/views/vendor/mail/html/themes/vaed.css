@@ -1,0 +1,210 @@
+body, table, td, p, a {
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    background-color: #f3f4f6;
+    color: #242a33;
+    -webkit-text-size-adjust: 100%;
+}
+
+.wrapper, .body {
+    width: 100%;
+    background-color: #f3f4f6;
+}
+
+.content {
+    width: 100%;
+}
+
+.header {
+    padding: 30px 20px 24px;
+    text-align: center;
+}
+
+.brand {
+    display: inline-block;
+    background-color: #ffffff;
+    border-radius: 12px;
+    padding: 9px;
+}
+
+.brand-logo {
+    display: block;
+    width: 90px;
+    height: auto;
+    border: 0;
+}
+
+.brand-name {
+    margin: 12px 0 0;
+    color: #19212c;
+    font-size: 15px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.brand-tagline {
+    margin: 5px 0 0;
+    color: #6a727e;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+}
+
+.inner-body {
+    width: 570px;
+    margin: 0 auto;
+    background-color: #ffffff;
+    border-top: 5px solid #ee6b2b;
+    border-radius: 8px;
+}
+
+.content-cell {
+    padding: 36px;
+}
+
+h1, h2, h3 {
+    color: #18212d;
+    line-height: 1.25;
+}
+
+h1 {
+    margin: 0 0 24px;
+    font-size: 26px;
+}
+
+h2 {
+    margin: 28px 0 12px;
+    font-size: 19px;
+}
+
+p, li {
+    font-size: 15px;
+    line-height: 1.65;
+}
+
+p {
+    margin: 0 0 16px;
+}
+
+li {
+    margin-bottom: 5px;
+}
+
+a {
+    color: #b94a16;
+    overflow-wrap: break-word;
+}
+
+.action {
+    width: 100%;
+    margin: 24px auto;
+    text-align: center;
+}
+
+.button {
+    display: inline-block;
+    border-radius: 5px;
+    color: #ffffff;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+.button-primary, .button-blue {
+    background-color: #c94f18;
+    border: 12px solid #c94f18;
+}
+
+.button-success, .button-green {
+    background-color: #18764b;
+    border: 12px solid #18764b;
+}
+
+.button-error, .button-red {
+    background-color: #b62d2d;
+    border: 12px solid #b62d2d;
+}
+
+.footer {
+    width: 570px;
+    margin: 0 auto;
+}
+
+.help-cell {
+    padding: 28px 32px 18px;
+    text-align: center;
+}
+
+.help-title {
+    margin: 0 0 6px;
+    color: #18212d;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.help-intro, .help-links {
+    color: #505b68;
+    font-size: 14px;
+}
+
+.help-links a {
+    color: #9c3d11;
+    font-weight: bold;
+}
+
+.legal-cell {
+    padding: 0 32px 28px;
+}
+
+.legal-cell p {
+    color: #59636f;
+    font-size: 11px;
+    line-height: 1.6;
+    text-align: center;
+}
+
+.legal-cell a {
+    color: #59636f;
+}
+
+.subcopy {
+    border-top: 1px solid #e5e7eb;
+    margin-top: 24px;
+    padding-top: 20px;
+}
+
+.table table {
+    width: 100%;
+    margin: 24px auto;
+}
+
+.table th {
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 8px;
+    text-align: left;
+}
+
+.table td {
+    padding: 10px 0;
+}
+
+.panel {
+    border-left: 4px solid #ee6b2b;
+    margin: 24px 0;
+}
+
+.panel-content {
+    padding: 16px;
+    background-color: #f3f4f6;
+}
+
+.panel-item p:last-of-type {
+    margin-bottom: 0;
+}
+
+.break-all {
+    word-break: break-all;
+}

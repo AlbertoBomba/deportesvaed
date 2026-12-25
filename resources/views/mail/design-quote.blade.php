@@ -36,5 +36,5 @@ Consultar mi presupuesto
 
 Este enlace es privado. No lo compartas: permite consultar y aceptar tu presupuesto.
 
-{{ config('app.name') }}
+El equipo de Deportes VAED
 </x-mail::message>

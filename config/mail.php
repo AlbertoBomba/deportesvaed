@@ -1,5 +1,7 @@
 <?php
 
+$fromName = env('MAIL_FROM_NAME', 'Deportes VAED');
+
 return [
 
     /*
@@ -112,7 +114,14 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
-        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
+        'name' => in_array($fromName, ['', 'Laravel', '${APP_NAME}', '${APP_Name}'], true) ? 'Deportes VAED' : $fromName,
     ],
+
+    'markdown' => [
+        'theme' => 'vaed',
+        'paths' => [resource_path('views/vendor/mail')],
+    ],
+
+    'whatsapp_url' => env('MAIL_WHATSAPP_URL'),
 
 ];
