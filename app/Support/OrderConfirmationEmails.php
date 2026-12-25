@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
 use App\Models\DesignQuote;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,8 @@ use Throwable;
 
 class OrderConfirmationEmails
 {
+    private const ADMIN_ORDER_TYPE = 'admin-order';
+
     public function recordOrder(Order $order, string $type): void
     {
         DB::table('customer_confirmation_emails')->upsert([[
@@ -21,6 +24,11 @@ class OrderConfirmationEmails
             'created_at' => now(),
             'updated_at' => now(),
         ]], ['order_id', 'type'], ['order_id']);
+    }
+
+    public function recordAdminOrder(Order $order): void
+    {
+        $this->recordOrder($order, self::ADMIN_ORDER_TYPE);
     }
 
     public function recordQuoteRequest(DesignQuote $quote): void
@@ -100,7 +108,30 @@ class OrderConfirmationEmails
                 app(QuoteMailDelivery::class)->ensureConfigured();
                 Mail::to($quote->email)->send(new DesignQuoteMail($quote, paymentReceived: true));
             } else {
-                $order = Order::query()->with(['billingAddress', 'shippingAddress', 'lines', 'currency'])->findOrFail($email->order_id);
+                $order = Order::query()->with([
+                    'billingAddress.country',
+                    'shippingAddress.country',
+                    'lines',
+                    'currency',
+                    'transactions',
+                ])->findOrFail($email->order_id);
+
+                if ($email->type === self::ADMIN_ORDER_TYPE) {
+                    $recipient = config('services.order_notification_email');
+                    if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                        throw new RuntimeException('La dirección de notificación de pedidos no está configurada correctamente.');
+                    }
+
+                    app(QuoteMailDelivery::class)->ensureConfigured();
+                    Mail::to($recipient)->send(new OrderAdminNotificationMail($order));
+
+                    DB::table('customer_confirmation_emails')->where('id', $id)->update([
+                        'sent_at' => now(), 'attempts' => $email->attempts + 1, 'updated_at' => now(),
+                    ]);
+
+                    return;
+                }
+
                 $recipient = $order->billingAddress?->contact_email ?: $order->shippingAddress?->contact_email;
                 if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
                     throw new RuntimeException("El pedido {$order->id} no tiene un correo de contacto válido.");

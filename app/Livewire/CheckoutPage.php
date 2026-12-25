@@ -2,9 +2,9 @@
 
 namespace App\Livewire;
 
+use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use App\Support\StripeCheckout;
-use App\Support\OrderConfirmationEmails;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
@@ -233,6 +233,7 @@ class CheckoutPage extends Component
                 }
 
                 $confirmationEmails->recordOrder($order, 'order');
+                $confirmationEmails->recordAdminOrder($order);
 
                 return ['order_id' => $payment->orderId, 'payment_method' => 'bank-transfer'];
             });
@@ -264,6 +265,7 @@ class CheckoutPage extends Component
                     ]);
 
                     $confirmationEmails->recordOrder($order, 'order');
+                    $confirmationEmails->recordAdminOrder($order);
                 });
             } catch (ConnectionException|RequestException $exception) {
                 report($exception);

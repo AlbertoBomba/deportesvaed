@@ -10,6 +10,7 @@ use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
 use App\Livewire\ProductPage;
+use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
 use App\Pipelines\AddPersonalizationPrice;
 use App\Support\OrderConfirmationEmails;
@@ -1915,7 +1916,12 @@ class StorefrontTest extends TestCase
     public function test_offline_order_uses_existing_shipping_and_confirmation_is_session_scoped(): void
     {
         $this->prepareStorefront();
-        config(['mail.default' => 'smtp', 'services.stripe.secret' => null, 'services.stripe.webhook_secret' => null]);
+        config([
+            'mail.default' => 'smtp',
+            'services.order_notification_email' => 'gestion@example.com',
+            'services.stripe.secret' => null,
+            'services.stripe.webhook_secret' => null,
+        ]);
         Mail::fake();
         $variant = $this->variant();
         CartSession::manager()->add($variant);
@@ -1944,6 +1950,7 @@ class StorefrontTest extends TestCase
         $this->assertNotNull($order->placed_at);
         $this->assertSame(2500, $order->total->value);
         $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'order', 'sent_at' => null]);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'admin-order', 'sent_at' => null]);
         $this->assertDatabaseMissing('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'payment']);
         app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(OrderConfirmationMail::class, function (OrderConfirmationMail $mail) use ($order): bool {
@@ -1952,11 +1959,23 @@ class StorefrontTest extends TestCase
 
             return $mail->type === 'order' && $mail->hasTo('customer@example.com') && $mail->order->is($order);
         });
+        Mail::assertSent(OrderAdminNotificationMail::class, function (OrderAdminNotificationMail $mail) use ($order, $variant): bool {
+            $mail->assertSeeInHtml('Ada Lovelace');
+            $mail->assertSeeInHtml('customer@example.com');
+            $mail->assertSeeInHtml('Example street 1');
+            $mail->assertSeeInHtml('Spain');
+            $mail->assertSeeInHtml('1 × Running shoes');
+            $mail->assertSeeInHtml((string) $variant->sku);
+            $mail->assertSeeInHtml($order->total->formatted());
+            $mail->assertSeeInHtml('Pendiente de transferencia bancaria');
+
+            return $mail->hasTo('gestion@example.com') && $mail->order->is($order);
+        });
         $order->update(['status' => 'payment-received']);
         app(OrderConfirmationEmails::class)->sendPending();
         app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->type === 'payment' && $mail->hasTo('customer@example.com'));
-        Mail::assertSentCount(2);
+        Mail::assertSentCount(3);
         $this->assertDatabaseHas('lunar_order_lines', [
             'order_id' => $order->id, 'identifier' => $variant->sku, 'quantity' => 1,
         ]);
@@ -2033,7 +2052,7 @@ class StorefrontTest extends TestCase
     public function test_stripe_webhook_marks_the_order_paid_once_and_rejects_invalid_signatures(): void
     {
         $order = $this->startStripeCheckout();
-        config(['mail.default' => 'smtp']);
+        config(['mail.default' => 'smtp', 'services.order_notification_email' => 'gestion@example.com']);
         Mail::fake();
         $event = [
             'id' => 'evt_test_checkout',
@@ -2074,11 +2093,16 @@ class StorefrontTest extends TestCase
 
         $this->assertSame('dispatched', $order->fresh()->status);
         $this->assertDatabaseCount('lunar_transactions', 1);
-        $this->assertDatabaseCount('customer_confirmation_emails', 2);
+        $this->assertDatabaseCount('customer_confirmation_emails', 3);
         app(OrderConfirmationEmails::class)->sendPending();
         app(OrderConfirmationEmails::class)->sendPending();
         Mail::assertSent(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->type === 'payment' && $mail->hasTo('customer@example.com'));
-        Mail::assertSentCount(2);
+        Mail::assertSent(OrderAdminNotificationMail::class, function (OrderAdminNotificationMail $mail): bool {
+            $mail->assertSeeInHtml('Pago recibido');
+
+            return $mail->hasTo('gestion@example.com');
+        });
+        Mail::assertSentCount(3);
         $this->assertDatabaseHas('lunar_transactions', [
             'order_id' => $order->id,
             'driver' => 'stripe',
@@ -2093,7 +2117,10 @@ class StorefrontTest extends TestCase
     public function test_failed_order_confirmation_is_retried_after_mail_is_configured(): void
     {
         $order = $this->startStripeCheckout();
-        config(['mail.default' => 'log']);
+        config([
+            'mail.default' => 'log',
+            'services.order_notification_email' => 'gestion@example.com',
+        ]);
         Mail::fake();
         Exceptions::fake();
 
@@ -2102,11 +2129,15 @@ class StorefrontTest extends TestCase
         $this->assertDatabaseHas('customer_confirmation_emails', [
             'order_id' => $order->id, 'type' => 'order', 'sent_at' => null, 'attempts' => 1,
         ]);
+        $this->assertDatabaseHas('customer_confirmation_emails', [
+            'order_id' => $order->id, 'type' => 'admin-order', 'sent_at' => null, 'attempts' => 1,
+        ]);
         Mail::assertNothingSent();
         config(['mail.default' => 'smtp']);
         $this->travel(5)->minutes();
         $this->artisan('confirmations:send')->assertSuccessful();
         Mail::assertSent(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->type === 'order');
+        Mail::assertSent(OrderAdminNotificationMail::class, fn (OrderAdminNotificationMail $mail): bool => $mail->hasTo('gestion@example.com'));
         $this->assertNotNull(DB::table('customer_confirmation_emails')->where('order_id', $order->id)->value('sent_at'));
     }
 

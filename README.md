@@ -196,6 +196,11 @@ reintenta la confirmación inicial de una solicitud de diseño si falló al envi
 Supervisa el scheduler y los registros: la aceptación por el proveedor no garantiza
 la entrega, y un fallo tras la aceptación puede causar un correo duplicado.
 Solo se generan confirmaciones para operaciones nuevas, no para pedidos anteriores.
+Cada compra nueva desde la web registra además un aviso interno independiente
+dirigido a `ORDER_NOTIFICATION_EMAIL` (por defecto, `gestion@vaed.es`). Incluye el
+método y estado del pago, productos, cantidades, SKU, total, contacto del cliente
+y dirección completa de envío. Se reintenta si falla y no se envía un segundo aviso
+interno cuando se confirma el pago.
 Antes de activar esta versión, haz una copia de seguridad y ejecuta la migración
 pendiente en el entorno correcto; después comprueba el scheduler y el correo real.
 
@@ -218,6 +223,9 @@ ejecuta `php8.4 artisan config:clear --no-interaction` y usa **Reenviar correo**
 en el presupuesto. La aceptación del mensaje por el servidor no garantiza su
 entrega final: comprueba también la bandeja de spam y posibles rebotes. Las fechas
 de envío guardadas antes de esta corrección pueden ser incorrectas.
+En producción, añade `ORDER_NOTIFICATION_EMAIL=gestion@vaed.es` al `.env` si
+quieres fijar otro destinatario y limpia la caché de configuración tras subir
+los archivos.
 Configura PHP con `upload_max_filesize=12M` y `post_max_size=128M`, y el servidor
 web para aceptar esas peticiones: hasta 8 imágenes suman casi 96 MB más su
 sobrecarga. Una imagen de exactamente 12 MB no se admite. El límite temporal

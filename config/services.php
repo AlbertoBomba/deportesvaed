@@ -43,4 +43,6 @@ return [
 
     'quote_alert_email' => env('QUOTE_ALERT_EMAIL'),
 
+    'order_notification_email' => env('ORDER_NOTIFICATION_EMAIL', 'gestion@vaed.es'),
+
 ];
