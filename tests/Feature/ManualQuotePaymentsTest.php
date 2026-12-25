@@ -161,6 +161,22 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertDatabaseCount('lunar_orders', 0);
     }
 
+    public function test_quote_shows_one_choice_per_payment_method_and_one_shared_payment_form(): void
+    {
+        $quote = $this->issued();
+
+        $response = $this->get($quote->customerUrl())->assertOk()
+            ->assertSee('Transferencia bancaria')
+            ->assertSee('Pago compartido')
+            ->assertSee('el capitán de un equipo', false);
+
+        $html = $response->getContent();
+        $this->assertSame(3, substr_count($html, 'name="payment_method"'));
+        $this->assertSame(1, substr_count($html, 'name="participants"'));
+        $this->assertSame(1, substr_count($html, 'name="payment_days"'));
+        $this->assertStringContainsString('x-show="paymentMethod === \'shared\'"', $html);
+    }
+
     #[TestWith(['log'])]
     #[TestWith(['array'])]
     public function test_non_sending_mailer_retries_the_quote_after_configuration(string $mailer): void
@@ -243,7 +259,7 @@ class ManualQuotePaymentsTest extends TestCase
         $this->fakeStripe();
 
         $this->postAcceptance($quote, ['payment_method' => 'stripe'])->assertRedirectContains('checkout.stripe.com');
-        $this->assertSame('awaiting-payment', Order::query()->sole()->status);
+        $this->assertDatabaseCount('lunar_orders', 0);
         $share = DB::table('manual_quote_shares')->sole();
         $attempt = DB::table('manual_quote_payment_attempts')->sole();
         $this->postWebhook($share, $attempt, 1)->assertNoContent();
@@ -287,6 +303,10 @@ class ManualQuotePaymentsTest extends TestCase
         $url = $payments->statusUrl($quote);
         $this->get($url)->assertOk()->assertSee('Participación 1')->assertDontSee('Ana')
             ->assertDontSee('ana@example.test')->assertDontSee($quote->token);
+        $this->get($payments->statusUrl($quote, true))->assertOk()->assertSee('Ana')->assertSee('Luis')->assertSee('Carmen')
+            ->assertSee('14,73 €')->assertSee('14,72 €')
+            ->assertDontSee('ana@example.test')->assertDontSee($quote->token);
+        $this->get($url.'&participants=1')->assertForbidden();
         $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
         foreach ($shares->take(2) as $index => $share) {
             $this->post($payments->shareUrl($quote, $share->id))->assertRedirectContains('checkout.stripe.com');
@@ -305,6 +325,36 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertSame('accepted', $quote->fresh()->status);
         $this->assertSame(4417, $order->transactions->sum('amount.value'));
         $this->assertDatabaseCount('lunar_transactions', 3);
+    }
+
+    public function test_shared_payment_page_escapes_participant_names(): void
+    {
+        $quote = $this->issued();
+        $this->postAcceptance($quote, [
+            'payment_method' => 'shared', 'participants' => "Ana <script>alert(1)</script>\nLuis", 'payment_days' => 7,
+        ])->assertSessionHasNoErrors();
+
+        $this->get(app(ManualQuotePayments::class)->statusUrl($quote, true))
+            ->assertOk()
+            ->assertSee('Ana &lt;script&gt;alert(1)&lt;/script&gt;', false)
+            ->assertDontSee('<script>alert(1)</script>', false);
+    }
+
+    public function test_shared_payment_link_keeps_names_visible_after_card_checkout(): void
+    {
+        $quote = $this->issued();
+        $this->fakeStripe();
+        $this->postAcceptance($quote, [
+            'payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7,
+        ])->assertSessionHasNoErrors();
+        $payments = app(ManualQuotePayments::class);
+        $share = DB::table('manual_quote_shares')->first();
+
+        $this->get($quote->customerUrl())->assertSee($payments->statusUrl($quote, true));
+        $this->post($payments->shareUrl($quote, $share->id, true))->assertRedirectContains('checkout.stripe.com');
+
+        Http::assertSent(fn (Request $request): bool => $request->data()['success_url'] === $payments->statusUrl($quote, true)
+            && $request->data()['cancel_url'] === $payments->statusUrl($quote, true));
     }
 
     public function test_an_open_stripe_attempt_cannot_be_marked_as_manually_paid(): void
@@ -405,9 +455,9 @@ class ManualQuotePaymentsTest extends TestCase
             ->assertNoContent();
 
         $this->assertSame('payment_review', $quote->fresh()->status);
-        $this->assertSame('payment-review', Order::query()->sole()->status);
-        $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'payment']);
-        $this->assertDatabaseHas('lunar_transactions', ['amount' => 4417, 'reference' => 'pi_test_1']);
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-payment']);
+        $this->assertDatabaseHas('manual_quote_payment_attempts', ['stripe_payment_intent' => 'pi_test_1', 'status' => 'paid']);
     }
 
     public function test_webhook_can_confirm_a_session_before_its_creation_response_is_saved(): void
@@ -532,7 +582,7 @@ class ManualQuotePaymentsTest extends TestCase
 
         $this->assertSame($keys[0], $keys[1]);
         $this->assertDatabaseCount('manual_quote_payment_attempts', 1);
-        $this->assertDatabaseCount('lunar_orders', 1);
+        $this->assertDatabaseCount('lunar_orders', 0);
     }
 
     public function test_unresolved_session_is_flagged_and_notified_before_the_stripe_key_can_expire(): void

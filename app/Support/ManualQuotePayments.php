@@ -91,7 +91,7 @@ class ManualQuotePayments
             if ($method !== 'bank-transfer' && $base + ($quote->total_amount % $count > 0 ? 1 : 0) > 99999999) {
                 throw ValidationException::withMessages(['participants' => 'El importe de cada pago con tarjeta supera el límite permitido.']);
             }
-            if ($method === 'shared') {
+            if ($method !== 'bank-transfer') {
                 app(ManualQuoteOrders::class)->availableVariants($quote);
             }
             $quote->update([
@@ -101,7 +101,7 @@ class ManualQuotePayments
                 'accepted_at' => now(),
                 'status' => $method === 'bank-transfer' ? 'accepted' : 'collecting',
             ]);
-            if ($method === 'bank-transfer' || $method === 'stripe') {
+            if ($method === 'bank-transfer') {
                 app(ManualQuoteOrders::class)->create($quote, $address, $method);
             }
             if ($method !== 'bank-transfer') {
@@ -118,17 +118,24 @@ class ManualQuotePayments
         });
     }
 
-    public function statusUrl(DesignQuote $quote): string
+    public function statusUrl(DesignQuote $quote, bool $showParticipants = false): string
     {
-        return URL::signedRoute('design-quotes.payment-status', ['quotation' => $quote->id]);
+        return URL::signedRoute('design-quotes.payment-status', [
+            'quotation' => $quote->id,
+            ...($showParticipants ? ['participants' => 1] : []),
+        ]);
     }
 
-    public function shareUrl(DesignQuote $quote, int $shareId): string
+    public function shareUrl(DesignQuote $quote, int $shareId, bool $showParticipants = false): string
     {
-        return URL::signedRoute('design-quotes.pay-share', ['quotation' => $quote->id, 'share' => $shareId]);
+        return URL::signedRoute('design-quotes.pay-share', [
+            'quotation' => $quote->id,
+            'share' => $shareId,
+            ...($showParticipants ? ['participants' => 1] : []),
+        ]);
     }
 
-    public function startPayment(DesignQuote $quote, int $shareId): string
+    public function startPayment(DesignQuote $quote, int $shareId, bool $showParticipants = false): string
     {
         if (! app(StripeCheckout::class)->isConfigured()
             || ! filter_var(config('services.quote_alert_email'), FILTER_VALIDATE_EMAIL)) {
@@ -184,7 +191,7 @@ class ManualQuotePayments
             return $attempt->stripe_url;
         }
         $share = DB::table('manual_quote_shares')->where('id', $shareId)->first();
-        $url = $this->statusUrl($quote);
+        $url = $this->statusUrl($quote, $showParticipants);
         $session = Http::asForm()
             ->withBasicAuth((string) config('services.stripe.secret'), '')
             ->withHeaders(['Idempotency-Key' => 'manual-quote-'.$attempt->request_key, 'Stripe-Version' => '2026-12-16.endive'])
@@ -364,7 +371,7 @@ class ManualQuotePayments
         }
         try {
             $order ??= DB::transaction(
-                fn () => app(ManualQuoteOrders::class)->create($quote, $quote->payment_address, 'shared')
+                fn () => app(ManualQuoteOrders::class)->create($quote, $quote->payment_address, $quote->payment_method)
             );
         } catch (ValidationException $exception) {
             $this->review($quote, 'Los pagos están completos, pero no se ha podido crear el pedido: '.implode(' ', $exception->errors()['accept'] ?? []));

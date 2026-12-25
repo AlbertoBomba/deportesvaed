@@ -34,7 +34,7 @@ class DesignQuoteController extends Controller
         ])->withHeaders($this->privateHeaders());
     }
 
-    public function paymentStatus(DesignQuote $quotation): Response
+    public function paymentStatus(Request $request, DesignQuote $quotation): Response
     {
         abort_unless($quotation->origin === 'manual', 404);
         $quotation->load('order');
@@ -43,6 +43,7 @@ class DesignQuoteController extends Controller
             'quote' => $quotation,
             'shares' => DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->orderBy('id')->get(),
             'payments' => app(ManualQuotePayments::class),
+            'showParticipants' => $request->boolean('participants') && $quotation->payment_method === 'shared',
         ])->withHeaders($this->privateHeaders());
     }
 
@@ -111,15 +112,16 @@ class DesignQuoteController extends Controller
             ->withHeaders($this->privateHeaders());
     }
 
-    public function payShare(DesignQuote $quotation, int $share, ManualQuotePayments $payments): RedirectResponse
+    public function payShare(Request $request, DesignQuote $quotation, int $share, ManualQuotePayments $payments): RedirectResponse
     {
+        $showParticipants = $request->boolean('participants') && $quotation->payment_method === 'shared';
         try {
-            return redirect()->away($payments->startPayment($quotation, $share))
+            return redirect()->away($payments->startPayment($quotation, $share, $showParticipants))
                 ->withHeaders($this->privateHeaders());
         } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
             report($exception);
 
-            return redirect($payments->statusUrl($quotation))->withErrors([
+            return redirect($payments->statusUrl($quotation, $showParticipants))->withErrors([
                 'payment' => 'No se ha podido iniciar el pago. Vuelve a intentarlo o contacta con la tienda.',
             ])->withHeaders($this->privateHeaders());
         }
