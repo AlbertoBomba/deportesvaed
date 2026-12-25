@@ -42,10 +42,10 @@
                             class="absolute inset-0 -z-20 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-105" />
                         <span class="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/30 to-black/20" aria-hidden="true"></span>
 
-                        <span class="self-start rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-[10px] font-bold tracking-[0.16em] text-white uppercase backdrop-blur-sm">{{ $eyebrow }}</span>
+                        <span class="self-start rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm">{{ $eyebrow }}</span>
                         <div class="flex items-end justify-between gap-4 lg:gap-2">
                             <div>
-                                <h3 class="text-2xl leading-none font-black tracking-tight uppercase {{ $group['title-size'] }}">{{ $title }}</h3>
+                                <h3 class="text-3xl leading-none font-black tracking-tight uppercase italic {{ $group['title-size'] }}">{{ $title }}</h3>
                                 <p class="mt-2 max-w-64 text-xs leading-5 text-white/85 sm:text-sm">{{ $description }}</p>
                                 <span class="mt-4 inline-block text-xs font-bold tracking-wide lg:mt-2">
                                     Explorar categoría

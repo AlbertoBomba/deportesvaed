@@ -1,13 +1,18 @@
+@php($cell = fn (?string $text): string => str_replace('|', '/', (string) $text))
 <x-mail::message>
 # Nuevo pedido web: {{ $order->reference }}
 
+<x-mail::panel>
+Total del pedido
+
+## {{ $order->total->formatted() }}
+
+**Método:** {{ $paymentMethod }}
+
+**Estado:** {{ $paymentStatus }}
+
 **Fecha:** {{ ($order->placed_at ?? $order->created_at)?->format('d/m/Y H:i') }}
-
-## Pago
-
-- Método: {{ $paymentMethod }}
-- Estado: {{ $paymentStatus }}
-- Total: **{{ $order->total->formatted() }}**
+</x-mail::panel>
 
 ## Cliente
 
@@ -38,11 +43,13 @@ Pedido sin dirección de envío. Dirección de facturación: {{ $destination?->l
 
 ## Productos
 
+<x-mail::table>
+| Prenda | Importe |
+|:-------|--------:|
 @foreach ($order->lines as $line)
-- {{ $line->quantity }} × {{ $line->description }}@if ($line->option) — {{ $line->option }}@endif
-  - SKU: {{ $line->identifier ?: 'No indicado' }}
-  - Importe: {{ $line->total->formatted() }}
+| **{{ $line->quantity }} × {{ $cell($line->description) }}** (SKU: {{ $cell($line->identifier ?: 'No indicado') }})@if ($line->option) — {{ $cell($line->option) }}@endif | {{ $line->total->formatted() }} |
 @endforeach
+</x-mail::table>
 
 Deportes VAED
 </x-mail::message>

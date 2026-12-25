@@ -1,14 +1,15 @@
-<section class="store-container py-8 sm:py-10">
-    <nav class="mb-8 flex flex-wrap gap-2 text-xs text-muted" aria-label="Ruta de navegación">
+<section class="store-container py-6 lg:py-8">
+    <nav class="mb-6 flex flex-wrap gap-2 text-xs font-semibold text-muted" aria-label="Ruta de navegación">
         <a href="{{ route('home') }}" wire:navigate class="hover:text-accent">Inicio</a><span aria-hidden="true">/</span>
         <a href="{{ route('search.view') }}" wire:navigate class="hover:text-accent">La colección</a><span aria-hidden="true">/</span>
         <span aria-current="page">{{ $this->product->translateAttribute('name') }}</span>
     </nav>
 
-    <div class="grid items-start gap-9 lg:grid-cols-12 lg:gap-12">
+    <div class="grid items-start gap-8 lg:grid-cols-12 xl:gap-12">
         {{-- COLUMNA IZQUIERDA: Galería de imágenes --}}
-        <div class="min-w-0 lg:col-span-7" x-data="{ activeImage: @js($this->image?->getAvailableUrl(['large', 'medium'])) }" wire:key="gallery_{{ $this->variant?->id ?? 'unavailable' }}">
-            <div class="flex aspect-[4/5] w-full items-center justify-center overflow-hidden rounded-2xl bg-[#eeeee8]">
+        <div class="min-w-0 lg:sticky lg:top-6 lg:col-span-6 2xl:col-span-7" x-data="{ activeImage: @js($this->image?->getAvailableUrl(['large', 'medium'])) }" wire:key="gallery_{{ $this->variant?->id ?? 'unavailable' }}">
+            <div class="relative isolate flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#eeeee8] lg:aspect-auto lg:h-[min(78vh,56rem)]">
+                <span class="absolute inset-y-0 -right-16 -z-10 w-40 -skew-x-12 bg-accent/20" aria-hidden="true"></span>
                 @if ($this->image)
                     <img class="max-h-full max-w-full object-contain p-6 mix-blend-multiply sm:p-10"
                         src="{{ $this->image->getAvailableUrl(['large', 'medium']) }}"
@@ -39,15 +40,15 @@
         </div>
 
         {{-- COLUMNA DERECHA: Información y compra --}}
-        <div class="min-w-0 lg:col-span-5 lg:sticky lg:top-8">
-            <p class="eyebrow text-accent">Tu próxima equipación</p>
-            <h1 class="mt-4 break-words text-2xl leading-tight font-extrabold tracking-[-0.03em] sm:text-3xl">
+        <div class="min-w-0 lg:col-span-6 2xl:col-span-5">
+            <p class="eyebrow flex items-center gap-2.5"><span class="h-3 w-6 -skew-x-12 bg-accent" aria-hidden="true"></span>{{ $this->product->brand?->name ?? 'Tu próxima equipación' }}</p>
+            <h1 class="display-title mt-4 text-4xl break-words text-balance sm:text-5xl 2xl:text-6xl">
                 {{ $this->product->translateAttribute('name') }}
             </h1>
             <p class="mt-3 text-xs text-muted">Referencia: {{ $this->variant?->sku ?? '—' }}</p>
 
             @if ($this->variant)
-                <div class="mt-6 text-2xl font-bold">
+                <div class="mt-6 text-3xl font-black tabular-nums">
                     @if (\App\Support\ProductPersonalization::available($this->product))
                         <x-product-price :product="$this->product" />
                     @else
@@ -56,19 +57,19 @@
                 </div>
             @endif
 
-            <div class="my-7 border-t border-ink/15"></div>
+            <div class="my-6 h-1 w-20 -skew-x-12 bg-accent" aria-hidden="true"></div>
 
             @unless (\App\Support\ProductPersonalization::available($this->product))
                 <div class="space-y-6">
                     @foreach ($this->productOptions as $option)
                         <fieldset>
-                            <legend class="text-sm font-bold">{{ $option['option']->translate('name') }}</legend>
+                            <legend class="text-base font-black uppercase italic">{{ $option['option']->translate('name') }}</legend>
                             <div class="mt-3 flex flex-wrap gap-2" x-data="{ selectedOption: @entangle('selectedOptionValues').live }">
                                 @foreach ($option['values'] as $value)
-                                    <button class="min-h-12 min-w-14 rounded-lg border px-5 py-3 text-sm font-semibold transition-colors" type="button"
+                                    <button class="min-h-13 min-w-15 rounded-xl border-2 px-5 text-base font-bold transition-colors" type="button"
                                         wire:click="$set('selectedOptionValues.{{ $option['option']->id }}', {{ $value->id }})"
                                         x-bind:aria-pressed="Object.values(selectedOption || {}).map(Number).includes({{ $value->id }})"
-                                        x-bind:class="Object.values(selectedOption || {}).map(Number).includes({{ $value->id }}) ? 'border-ink bg-ink text-white' : 'border-ink/20 hover:border-ink'">
+                                        x-bind:class="Object.values(selectedOption || {}).map(Number).includes({{ $value->id }}) ? 'border-accent bg-accent text-white' : 'border-ink/20 bg-white hover:border-ink'">
                                         {{ $value->translate('name') }}
                                     </button>
                                 @endforeach
@@ -96,8 +97,8 @@
         </div>
     </div>
 
-    <details class="mt-14 border-y border-ink/15 py-5" open>
-        <summary class="text-sm font-bold">Detalles del producto</summary>
-        <div class="product-description mt-4">{!! $this->description !!}</div>
+    <details class="mt-10 overflow-hidden rounded-2xl border border-ink/10 bg-white" open>
+        <summary class="bg-ink px-6 py-4 text-lg font-black text-white uppercase italic">Detalles del producto</summary>
+        <div class="product-description max-w-5xl p-6 sm:p-8">{!! $this->description !!}</div>
     </details>
 </section>

@@ -37,7 +37,7 @@
         <div class="hero-scroll-main my-auto grid items-end gap-10 py-10 lg:grid-cols-12">
             {{-- Columna izquierda: Mensaje principal --}}
             <div class="lg:col-span-8">
-                <h1 class="text-[clamp(3.2rem,8vw,6.8rem)] leading-[0.92] font-black tracking-[-0.04em] text-white uppercase" data-hero-reveal="0.13">
+                <h1 class="text-[clamp(3.2rem,8vw,6.8rem)] leading-[0.92] font-black tracking-[-0.05em] text-white uppercase italic" data-hero-reveal="0.13">
                     ¿Te crees buenísimo?<br>
                     La pista decide.
                     <span class="inline-block text-accent">Nosotros ponemos el equipo.</span>
@@ -48,18 +48,18 @@
                 </p>
 
                 <div class="hero-scroll-actions mt-8 flex flex-wrap items-center gap-4" data-hero-reveal="0.42">
-                    <a class="group inline-flex items-center gap-3 rounded-xl bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
+                    <a class="group inline-flex items-center gap-3 rounded-full bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
                         href="{{ route('category.view', 'padel') }}" wire:navigate>
                         <span>¿Pádel?</span>
                         <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
 
-                    <a class="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-6 py-4 text-xs font-bold tracking-wider text-white uppercase backdrop-blur-md transition-colors hover:border-white hover:bg-white/20"
+                    <a class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-6 py-4 text-xs font-bold tracking-wider text-white uppercase backdrop-blur-md transition-colors hover:border-white hover:bg-white/20"
                        href="{{ route('category.view', 'futbol') }}" wire:navigate>
                         <span>¿Fútbol?</span>
                          <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
-                    <a class="group inline-flex items-center gap-3 rounded-xl bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
+                    <a class="group inline-flex items-center gap-3 rounded-full bg-accent px-7 py-4 text-xs font-extrabold tracking-wider text-white uppercase shadow-lg shadow-accent/30 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white hover:text-ink"
                        href="{{ route('category.view', 'atletismo') }}" wire:navigate>
                         <span>¿Atletismo?</span>
                          <x-store-icon class="size-4 transition-transform duration-300 group-hover:translate-x-1" />
@@ -80,7 +80,7 @@
                         </span>
                     </div>
 
-                    <p class="mt-5 text-2xl leading-none font-black tracking-tight text-white uppercase">
+                    <p class="mt-5 text-2xl leading-none font-black tracking-tight text-white uppercase italic">
                         Givova, Softee,<br>
                         Bullpadel, Head y más
                     </p>

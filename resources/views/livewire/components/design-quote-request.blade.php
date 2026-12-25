@@ -1,22 +1,23 @@
 <form wire:submit="requestQuote" class="space-y-6">
-    <p class="rounded-xl bg-ink/5 p-3 text-sm">Sube tu diseño y te enviamos un presupuesto con IVA y envío incluidos. <span class="font-semibold">Sin compromiso.</span></p>
+    <p class="rounded-2xl bg-ink p-5 text-base text-white">Sube tu diseño y te enviamos un presupuesto con IVA y envío incluidos. <span class="font-semibold">Sin compromiso.</span></p>
     <div x-data="{ uploading: false, progress: 0, loaded: false, failed: false, tooLarge: false, invalidType: false, tooMany: false }"
         x-on:livewire-upload-start="uploading = true; loaded = false; failed = false; progress = 0; tooLarge = Array.from($event.target.files).some(file => file.size >= imageLimitBytes); invalidType = Array.from($event.target.files).some(file => file.type !== '' && !['image/png', 'image/jpeg'].includes(file.type)); tooMany = $wire.designImages.length + $event.target.files.length > 8"
         x-on:livewire-upload-progress="progress = $event.detail.progress"
         x-on:livewire-upload-finish="uploading = false; loaded = !tooLarge && !invalidType && !tooMany && $wire.pendingDesignImages.length === 0; if (!loaded) failedUploads.pendingDesignImages = true; $nextTick(() => $refs.designFiles.value = '')"
         x-on:livewire-upload-error="uploading = false; failed = true"
         x-on:livewire-upload-cancel="uploading = false; failed = true">
-        <p class="text-sm font-bold">1. Tu diseño</p>
+        <p class="text-lg font-black uppercase italic"><span class="flex items-center gap-3"><x-player-shirt number="1" active /> Tu diseño</span></p>
         @php($imagesInvalid = $errors->has('designImages') || $errors->has('designImages.*') || $errors->has('pendingDesignImages') || $errors->has('pendingDesignImages.*'))
         <input id="design-images-{{ $purchasable->id }}" type="file" multiple accept="image/png,image/jpeg" wire:model="pendingDesignImages"
             x-ref="designFiles" x-bind:disabled="uploading" wire:loading.attr="disabled" wire:target="removeDesignImage"
             @if ($imagesInvalid) aria-invalid="true" @endif class="peer sr-only" />
         <label for="design-images-{{ $purchasable->id }}" @class([
-            'mt-2 flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed p-5 text-center transition-colors hover:border-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent',
-            'border-ink/25' => ! $imagesInvalid,
+            'mt-3 flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed bg-white p-8 text-center transition-colors hover:border-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent',
+            'border-ink/30' => ! $imagesInvalid,
             $invalid => $imagesInvalid,
         ]) x-bind:class="(failed || tooLarge || invalidType || tooMany) && 'border-red-600 bg-red-50'">
-            <span class="text-sm font-semibold">{{ $designImages ? '+ Añadir más imágenes' : 'Subir imágenes' }}</span>
+            <x-store-icon name="download" class="size-9 rotate-180 text-accent" />
+            <span class="font-black">{{ $designImages ? '+ Añadir más imágenes' : 'Subir imágenes' }}</span>
             <span class="text-xs text-muted">Hasta 8 · PNG o JPG · menos de {{ \App\Support\ProductPersonalization::IMAGE_LIMIT_MB }} MB</span>
         </label>
         <div x-cloak x-show="uploading" class="mt-2 text-xs" role="status">
@@ -54,47 +55,47 @@
         @error('pendingDesignImages.*')<p class="mt-2 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
         @error('designImages')<p class="mt-2 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
         @error('designImages.*')<p class="mt-2 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
-        <label for="quote-description" class="mt-4 block text-xs font-semibold">¿Qué quieres y dónde va?</label>
+        <label for="quote-description" class="mt-4 block text-sm font-bold">¿Qué quieres y dónde va?</label>
         <textarea id="quote-description" maxlength="5000" rows="3" wire:model="quoteDescription" placeholder="Ej. escudo en el pecho y logo grande en la espalda"
             @if ($errors->has('quoteDescription')) aria-invalid="true" @endif
-            @class(['mt-1 w-full rounded-lg border p-3 text-sm', 'border-ink/20' => ! $errors->has('quoteDescription'), $invalid => $errors->has('quoteDescription')])></textarea>
+            @class(['mt-1 w-full rounded-xl border bg-white p-4 text-base', 'border-ink/20' => ! $errors->has('quoteDescription'), $invalid => $errors->has('quoteDescription')])></textarea>
         @error('quoteDescription')<p class="mt-1 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
     </div>
 
     <fieldset class="space-y-2">
-        <legend class="text-sm font-bold">2. Tallas y unidades</legend>
+        <legend class="w-full text-lg font-black uppercase italic"><span class="flex items-center gap-3"><x-player-shirt number="2" active /> Tallas y unidades</span></legend>
         @foreach ($quoteGarments as $index => $garment)
             <div class="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-end gap-2" wire:key="quote-garment-{{ $index }}">
                 <div>
-                    <label for="quote-variant-{{ $index }}" class="block text-xs text-muted">Talla</label>
+                    <label for="quote-variant-{{ $index }}" class="block text-sm font-bold">Talla</label>
                     <select id="quote-variant-{{ $index }}" wire:model="quoteGarments.{{ $index }}.variant"
                         @if ($errors->has('quoteGarments.'.$index.'.variant')) aria-invalid="true" @endif
-                        @class(['mt-1 w-full rounded-lg border p-2 text-sm', 'border-ink/20 bg-white' => ! $errors->has('quoteGarments.'.$index.'.variant'), $invalid => $errors->has('quoteGarments.'.$index.'.variant')])>
+                        @class(['mt-1 h-12 w-full rounded-xl border px-3 text-base', 'border-ink/20 bg-white' => ! $errors->has('quoteGarments.'.$index.'.variant'), $invalid => $errors->has('quoteGarments.'.$index.'.variant')])>
                         @foreach ($this->availableVariants as $variant)
                             <option value="{{ $variant->id }}">{{ $variant->getOption() ?: $variant->sku }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
-                    <label for="quote-units-{{ $index }}" class="block text-xs text-muted">Unidades</label>
+                    <label for="quote-units-{{ $index }}" class="block text-sm font-bold">Unidades</label>
                     <input id="quote-units-{{ $index }}" type="number" min="1" max="100" wire:model="quoteGarments.{{ $index }}.quantity"
                         @if ($errors->has('quoteGarments.'.$index.'.quantity')) aria-invalid="true" @endif
-                        @class(['mt-1 w-full rounded-lg border p-2 text-sm', 'border-ink/20' => ! $errors->has('quoteGarments.'.$index.'.quantity'), $invalid => $errors->has('quoteGarments.'.$index.'.quantity')]) />
+                        @class(['mt-1 h-12 w-full rounded-xl border px-3 text-base', 'border-ink/20' => ! $errors->has('quoteGarments.'.$index.'.quantity'), $invalid => $errors->has('quoteGarments.'.$index.'.quantity')]) />
                 </div>
                 <button type="button" wire:click="removeQuoteGarment({{ $index }})" aria-label="Eliminar talla {{ $index + 1 }}"
-                    class="flex size-9 items-center justify-center rounded-full text-lg text-accent hover:bg-ink/5">×</button>
+                    class="flex size-12 items-center justify-center rounded-full text-2xl text-accent hover:bg-ink/5">×</button>
                 @error('quoteGarments.'.$index.'.variant')<p class="col-span-3 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
                 @error('quoteGarments.'.$index.'.quantity')<p class="col-span-3 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
             </div>
         @endforeach
         <button type="button" wire:click="addQuoteGarment" x-ref="quoteGarmentButton"
             @if ($errors->has('quoteGarments')) aria-invalid="true" @endif
-            @class(['w-full rounded-xl border-2 border-dashed p-3 text-sm font-semibold transition-colors hover:border-ink', 'border-ink/25' => ! $errors->has('quoteGarments'), $invalid => $errors->has('quoteGarments')])>+ Añadir talla</button>
+            @class(['min-h-14 w-full rounded-2xl border-2 border-dashed p-3 font-bold transition-colors hover:border-ink', 'border-ink/25' => ! $errors->has('quoteGarments'), $invalid => $errors->has('quoteGarments')])>+ Añadir talla</button>
         @error('quoteGarments')<p class="text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
     </fieldset>
 
     <fieldset>
-        <legend class="text-sm font-bold">3. Tus datos</legend>
+        <legend class="w-full text-lg font-black uppercase italic"><span class="flex items-center gap-3"><x-player-shirt number="3" active /> Tus datos</span></legend>
         <div class="mt-2 grid gap-3 sm:grid-cols-2">
             @foreach ([
                 ['quoteName', 'quote-name', 'Nombre', 'text', 'name', 255],
@@ -102,10 +103,10 @@
                 ['quoteEmail', 'quote-email', 'Correo electrónico', 'email', 'email', 255],
             ] as [$property, $id, $label, $type, $autocomplete, $maxlength])
                 <div @class(['sm:col-span-2' => $property === 'quoteEmail'])>
-                    <label for="{{ $id }}" class="block text-xs text-muted">{{ $label }}</label>
+                    <label for="{{ $id }}" class="block text-sm font-bold">{{ $label }}</label>
                     <input id="{{ $id }}" type="{{ $type }}" maxlength="{{ $maxlength }}" autocomplete="{{ $autocomplete }}" wire:model="{{ $property }}"
                         @if ($errors->has($property)) aria-invalid="true" @endif
-                        @class(['mt-1 w-full rounded-lg border p-3 text-sm', 'border-ink/20' => ! $errors->has($property), $invalid => $errors->has($property)]) />
+                        @class(['mt-1 h-13 w-full rounded-xl border bg-white px-4 text-base', 'border-ink/20' => ! $errors->has($property), $invalid => $errors->has($property)]) />
                     @error($property)<p class="mt-1 text-xs text-red-700" role="alert">{{ $message }}</p>@enderror
                 </div>
             @endforeach

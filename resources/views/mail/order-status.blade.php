@@ -1,7 +1,11 @@
 <x-mail::message>
 # Actualización de tu pedido
 
-El estado de tu pedido **{{ $order->reference }}** es: **{{ $statusLabel }}**.
+<x-mail::panel>
+Pedido {{ $order->reference }}
+
+## {{ $statusLabel }}
+</x-mail::panel>
 
 @if ($message)
 {{ $message }}

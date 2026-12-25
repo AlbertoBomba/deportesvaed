@@ -1,3 +1,4 @@
+@php($cell = fn (?string $text): string => str_replace('|', '/', (string) $text))
 <x-mail::message>
 # {{ $type === 'payment' ? 'Pago recibido' : 'Hemos recibido tu pedido' }}
 
@@ -8,26 +9,42 @@ Hemos confirmado la recepción del pago de tu pedido **{{ $order->reference }}**
 @if ($order->status === 'payment-review')
 El pedido necesita revisión antes de poder tramitarlo.
 @endif
+@elseif (data_get($order->meta, 'payment_method') === 'bank-transfer')
+Gracias por tu pedido **{{ $order->reference }}**. Está confirmado y queda pendiente hasta que comprobemos la transferencia.
 @else
 Gracias por tu pedido **{{ $order->reference }}**.
 @endif
 
-@foreach ($order->lines as $line)
-- {{ $line->quantity }} × {{ $line->description }}@if ($line->option) — {{ $line->option }}@endif: {{ $line->total->formatted() }}
-@endforeach
+@if ($type === 'order' && data_get($order->meta, 'payment_method') === 'stripe' && $order->status === 'awaiting-payment')
+Te enviaremos una confirmación cuando Stripe confirme el pago.
+@endif
 
-Total: **{{ $order->total->formatted() }}**.
+<x-mail::panel>
+Total del pedido
+
+## {{ $order->total->formatted() }}
 
 @if ($type === 'order' && data_get($order->meta, 'payment_method') === 'bank-transfer')
-El pedido queda pendiente hasta que comprobemos la transferencia.
+**IBAN:** {{ data_get($order->meta, 'bank_transfer.iban') }}
 
-Titular: {{ data_get($order->meta, 'bank_transfer.account_holder') }}
+**Titular:** {{ data_get($order->meta, 'bank_transfer.account_holder') }}
 
-IBAN: {{ data_get($order->meta, 'bank_transfer.iban') }}
+**Concepto:** {{ $order->reference }}
+@else
+**Referencia:** {{ $order->reference }}
+@endif
+</x-mail::panel>
 
-Concepto: {{ $order->reference }}
-@elseif ($type === 'order' && data_get($order->meta, 'payment_method') === 'stripe')
-Te enviaremos una confirmación cuando Stripe confirme el pago.
+@if ($order->lines->isNotEmpty())
+## La equipación
+
+<x-mail::table>
+| Prenda | Importe |
+|:-------|--------:|
+@foreach ($order->lines as $line)
+| **{{ $line->quantity }} × {{ $cell($line->description) }}**@if ($line->option) — {{ $cell($line->option) }}@endif | {{ $line->total->formatted() }} |
+@endforeach
+</x-mail::table>
 @endif
 
 El equipo de Deportes VAED

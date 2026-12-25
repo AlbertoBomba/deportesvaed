@@ -10,10 +10,13 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Lunar\Models\Country;
+use Lunar\Models\ProductVariant;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnexpectedValueException;
 
@@ -24,19 +27,21 @@ class DesignQuoteController extends Controller
         abort_if($quotation->status === 'draft', 404);
         $quotation->load('order');
 
+        $countries = Country::query()->orderBy('name')->get();
+
         return response()->view('design-quotes.show', [
             'quote' => $quotation,
-            'countries' => Country::query()->orderBy('name')->get(),
-            'shares' => $quotation->origin === 'manual'
-                ? DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->orderBy('id')->get()
-                : collect(),
+            'countries' => $countries,
+            'defaults' => $this->contactDefaults($quotation, $countries),
+            'thumbnails' => $this->thumbnails($quotation),
+            'shares' => DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->orderBy('id')->get(),
             'payments' => app(ManualQuotePayments::class),
         ])->withHeaders($this->privateHeaders());
     }
 
     public function paymentStatus(Request $request, DesignQuote $quotation): Response
     {
-        abort_unless($quotation->origin === 'manual', 404);
+        abort_unless($quotation->origin === 'manual' || $quotation->payment_method !== null, 404);
         $quotation->load('order');
 
         return response()->view('design-quotes.payment-status', [
@@ -47,9 +52,9 @@ class DesignQuoteController extends Controller
         ])->withHeaders($this->privateHeaders());
     }
 
-    public function accept(Request $request, DesignQuote $quotation, DesignQuotes $quotes): RedirectResponse
+    public function accept(Request $request, DesignQuote $quotation, ManualQuotePayments $payments): RedirectResponse
     {
-        $rules = [
+        $data = $request->validate([
             'revision' => ['required', 'integer'],
             'accept_terms' => ['accepted'],
             'first_name' => ['required', 'string', 'max:255'],
@@ -61,15 +66,11 @@ class DesignQuoteController extends Controller
             'country_id' => ['required', 'integer', Rule::exists(Country::class, 'id')],
             'company_name' => ['nullable', 'string', 'max:255'],
             'tax_identifier' => ['nullable', 'string', 'max:50'],
-        ];
-        if ($quotation->origin === 'manual') {
-            $rules += [
-                'payment_method' => ['required', Rule::in(['bank-transfer', 'stripe', 'shared'])],
-                'participants' => ['nullable', 'string', 'max:26000'],
-                'payment_days' => ['nullable', 'integer', 'min:1', 'max:365'],
-            ];
-        }
-        $data = $request->validate($rules, [
+            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'payment_method' => [Rule::requiredIf($quotation->origin === 'manual'), Rule::in(['bank-transfer', 'stripe', 'shared'])],
+            'participants' => ['nullable', 'string', 'max:26000'],
+            'payment_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+        ], [
             'required' => 'El campo :attribute es obligatorio.',
             'string' => 'El campo :attribute no es válido.',
             'max' => 'El campo :attribute es demasiado largo.',
@@ -78,38 +79,31 @@ class DesignQuoteController extends Controller
             'accept_terms.accepted' => 'Confirma que aceptas el presupuesto antes de continuar.',
         ], [
             'first_name' => 'nombre', 'last_name' => 'apellidos', 'line_one' => 'dirección',
-            'city' => 'población', 'postcode' => 'código postal',
+            'city' => 'población', 'postcode' => 'código postal', 'contact_phone' => 'teléfono',
+            'payment_method' => 'forma de pago', 'participants' => 'participantes', 'payment_days' => 'plazo',
         ]);
         $revision = (int) $data['revision'];
-        unset($data['revision'], $data['accept_terms']);
-        if ($quotation->origin === 'manual') {
-            $method = $data['payment_method'];
-            $participants = preg_split('/\R/u', trim($data['participants'] ?? '')) ?: [];
-            $days = isset($data['payment_days']) ? (int) $data['payment_days'] : null;
-            unset($data['payment_method'], $data['participants'], $data['payment_days']);
-            $payments = app(ManualQuotePayments::class);
-            $payments->accept($quotation, $data, $revision, $method, $participants, $days);
-            $quotation->refresh();
-            if ($quotation->payment_method === 'stripe' && $quotation->status === 'collecting') {
-                $shareId = DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->value('id');
-                try {
-                    return redirect()->away($payments->startPayment($quotation, (int) $shareId))
-                        ->withHeaders($this->privateHeaders());
-                } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
-                    report($exception);
+        $method = $data['payment_method'] ?? 'bank-transfer';
+        $participants = preg_split('/\R/u', trim($data['participants'] ?? '')) ?: [];
+        $days = isset($data['payment_days']) ? (int) $data['payment_days'] : null;
+        unset($data['revision'], $data['accept_terms'], $data['payment_method'], $data['participants'], $data['payment_days']);
+        $payments->accept($quotation, $data, $revision, $method, $participants, $days);
+        $quotation->refresh();
+        if ($quotation->payment_method === 'stripe' && $quotation->status === 'collecting') {
+            $shareId = DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->value('id');
+            try {
+                return redirect()->away($payments->startPayment($quotation, (int) $shareId))
+                    ->withHeaders($this->privateHeaders());
+            } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
+                report($exception);
 
-                    return redirect($quotation->customerUrl())->withErrors([
-                        'payment' => 'No se ha podido iniciar el pago. Puedes volver a intentarlo desde esta página.',
-                    ])->withHeaders($this->privateHeaders());
-                }
+                return redirect($quotation->customerUrl())->withErrors([
+                    'payment' => 'No se ha podido iniciar el pago. Puedes volver a intentarlo desde esta página.',
+                ])->withHeaders($this->privateHeaders());
             }
-
-            return redirect($quotation->customerUrl())->withHeaders($this->privateHeaders());
         }
-        $quotes->accept($quotation, $data, $revision);
 
-        return redirect()->route('design-quotes.show', ['quotation' => $quotation->token])
-            ->withHeaders($this->privateHeaders());
+        return redirect($quotation->customerUrl())->withHeaders($this->privateHeaders());
     }
 
     public function payShare(Request $request, DesignQuote $quotation, int $share, ManualQuotePayments $payments): RedirectResponse
@@ -141,6 +135,36 @@ class DesignQuoteController extends Controller
         $path = $quotes->imagePath($quotation, $index);
 
         return Storage::disk('local')->download($path, 'diseno-'.($index + 1).'.'.pathinfo($path, PATHINFO_EXTENSION), $this->privateHeaders());
+    }
+
+    /**
+     * @param  Collection<int, Country>  $countries
+     * @return array<string, mixed>
+     */
+    private function contactDefaults(DesignQuote $quote, Collection $countries): array
+    {
+        $words = explode(' ', Str::squish($quote->name));
+        $lastNameWords = count($words) > 2 ? 2 : count($words) - 1;
+
+        return [
+            'first_name' => implode(' ', array_slice($words, 0, count($words) - $lastNameWords)),
+            'last_name' => implode(' ', array_slice($words, count($words) - $lastNameWords)),
+            'contact_phone' => $quote->phone,
+            'country_id' => $countries->firstWhere('iso2', 'ES')?->id,
+        ];
+    }
+
+    /**
+     * @return Collection<int, string|null>
+     */
+    private function thumbnails(DesignQuote $quote): Collection
+    {
+        return ProductVariant::query()->with(['images', 'product.thumbnail'])
+            ->whereIn('id', collect($quote->garments)->pluck('variant_id'))->get()
+            ->filter(fn (ProductVariant $variant): bool => $variant->product !== null)
+            ->mapWithKeys(fn (ProductVariant $variant): array => [
+                $variant->id => $variant->getThumbnail()?->getAvailableUrl(['medium']),
+            ]);
     }
 
     private function privateHeaders(): array

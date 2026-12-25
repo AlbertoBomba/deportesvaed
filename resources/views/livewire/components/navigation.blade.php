@@ -42,14 +42,14 @@
         </div>
     </div>
 
-    <div class="store-container flex min-h-22 flex-wrap items-center justify-between gap-5 py-5">
+    <div class="store-container flex min-h-20 flex-wrap items-center justify-between gap-x-4 gap-y-4 py-4">
         <a class="shrink-0" href="{{ route('home') }}" wire:navigate aria-label="{{ config('app.name') }} — Inicio">
             <x-brand.logo />
         </a>
-        <nav class="hidden items-center gap-7 xl:flex" aria-label="Navegación principal">
-            <a href="{{ route('search.view') }}" wire:navigate class="text-sm font-bold hover:text-accent">La colección</a>
+        <nav class="hidden items-center gap-8 xl:flex" aria-label="Navegación principal">
+            <a href="{{ route('search.view') }}" wire:navigate class="border-b-2 border-transparent py-2 text-base font-black uppercase italic transition-colors hover:border-accent hover:text-accent">La colección</a>
             @foreach ($this->collections->take(4) as $collection)
-                <a class="text-sm text-muted transition-colors hover:text-accent" href="{{ route('collection.view', $collection->defaultUrl->slug) }}" wire:navigate>
+                <a class="border-b-2 border-transparent py-2 text-base font-black uppercase italic transition-colors hover:border-accent hover:text-accent" href="{{ route('collection.view', $collection->defaultUrl->slug) }}" wire:navigate>
                     {{ $collection->translateAttribute('name') }}
                 </a>
             @endforeach
@@ -65,9 +65,9 @@
         <div id="mobile-menu" x-cloak x-show="mobileMenu" x-transition class="w-full border-t border-ink/10 pt-5 xl:hidden">
             <div class="md:hidden"><x-header.search id="mobile-search" /></div>
             <nav class="mt-4 flex flex-col divide-y divide-ink/10" aria-label="Navegación móvil">
-                <a class="py-3 font-bold" href="{{ route('search.view') }}" wire:navigate>Ver todos los productos <span aria-hidden="true">↗</span></a>
+                <a class="flex min-h-12 items-center justify-between py-3 text-lg font-black uppercase italic" href="{{ route('search.view') }}" wire:navigate>Ver todos los productos <x-store-icon class="text-accent" /></a>
                 @foreach ($this->collections as $collection)
-                    <a class="py-3 text-sm" href="{{ route('collection.view', $collection->defaultUrl->slug) }}" wire:navigate>{{ $collection->translateAttribute('name') }}</a>
+                    <a class="flex min-h-12 items-center py-3 text-lg font-black uppercase italic hover:text-accent" href="{{ route('collection.view', $collection->defaultUrl->slug) }}" wire:navigate>{{ $collection->translateAttribute('name') }}</a>
                 @endforeach
             </nav>
         </div>

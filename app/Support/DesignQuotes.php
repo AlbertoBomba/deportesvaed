@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\DesignQuote;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -131,21 +133,15 @@ class DesignQuotes
         $quote->update(['emailed_at' => now()]);
     }
 
-    public function accept(DesignQuote $quote, array $address, int $revision): Order
+    /**
+     * @param  array<string, mixed>  $address
+     */
+    public function createOrder(DesignQuote $quote, array $address, string $method): Order
     {
-        return DB::transaction(function () use ($quote, $address, $revision): Order {
-            $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
-            if ($quote->status === 'accepted' && $quote->order_id) {
-                return $quote->order;
-            }
-            $this->assertCurrentOffer($quote, $revision);
-            if (! $quote->product_id || ! StorefrontCatalog::products()->whereKey($quote->product_id)->exists()) {
-                throw ValidationException::withMessages(['accept' => 'Este producto ya no está disponible. Contacta con la tienda.']);
-            }
-
+        return DB::transaction(function () use ($quote, $address, $method): Order {
             $accountHolder = trim((string) config('lunar.payments.types.bank-transfer.account_holder'));
             $iban = trim((string) config('lunar.payments.types.bank-transfer.iban'));
-            if ($accountHolder === '' || $iban === '') {
+            if ($method === 'bank-transfer' && ($accountHolder === '' || $iban === '')) {
                 throw ValidationException::withMessages(['accept' => 'La transferencia bancaria no está disponible en este momento. Contacta con la tienda.']);
             }
             $currency = Currency::query()->where('code', 'EUR')->first();
@@ -153,20 +149,8 @@ class DesignQuotes
                 throw ValidationException::withMessages(['accept' => 'No se puede tramitar el presupuesto en euros. Contacta con la tienda.']);
             }
 
-            $quantities = collect($quote->garments)->groupBy('variant_id')->map(fn ($rows): int => $rows->sum('quantity'));
-            $variants = ProductVariant::query()->where('product_id', $quote->product_id)
-                ->whereIn('id', $quantities->keys())->with('values')->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            foreach ($quantities as $id => $quantity) {
-                $variant = $variants->get($id);
-                if (! $variant || ! $variant->canBeFulfilledAtQuantity($quantity)) {
-                    throw ValidationException::withMessages(['accept' => 'No hay existencias suficientes de las tallas solicitadas. Contacta con la tienda.']);
-                }
-            }
-            foreach ($quote->garments as $garment) {
-                if ($variants->get($garment['variant_id'])->values->pluck('id')->sort()->values()->all() !== $garment['option_value_ids']) {
-                    throw ValidationException::withMessages(['accept' => 'Las tallas o colores del producto han cambiado. Contacta con la tienda para revisar el presupuesto.']);
-                }
-            }
+            $variants = $this->availableVariants($quote);
+            $quantities = $this->quantities($quote);
 
             $net = intdiv($quote->total_amount * 10000 + intdiv(10000 + $quote->vat_basis_points, 2), 10000 + $quote->vat_basis_points);
             $tax = $quote->total_amount - $net;
@@ -184,7 +168,7 @@ class DesignQuotes
                 'currency_code' => 'EUR',
                 'exchange_rate' => 1,
                 'notes' => $quote->message,
-                'meta' => ['design_quote_id' => $quote->id, 'shipping_included' => true],
+                'meta' => ['design_quote_id' => $quote->id, 'shipping_included' => true, 'payment_method' => $method],
             ]);
             $order->update(['reference' => app(GenerateOrderReference::class)->execute($order)]);
 
@@ -231,23 +215,56 @@ class DesignQuotes
                     ...$address,
                     'type' => $type,
                     'contact_email' => $quote->email,
-                    'contact_phone' => $quote->phone,
+                    'contact_phone' => $address['contact_phone'] ?? $quote->phone,
                 ]);
             }
-            $payment = Payments::driver('bank-transfer')->order($order)->withData([
-                'meta' => [
-                    'payment_method' => 'bank-transfer',
-                    'bank_transfer' => ['account_holder' => $accountHolder, 'iban' => $iban],
-                ],
-            ])->authorize();
-            if (! $payment?->success || $payment->orderId !== $order->id) {
-                throw ValidationException::withMessages(['accept' => 'No se ha podido crear el pedido. Vuelve a intentarlo.']);
+            if ($method === 'bank-transfer') {
+                $payment = Payments::driver('bank-transfer')->order($order)->withData([
+                    'meta' => [
+                        'payment_method' => 'bank-transfer',
+                        'bank_transfer' => ['account_holder' => $accountHolder, 'iban' => $iban],
+                    ],
+                ])->authorize();
+                if (! $payment?->success || $payment->orderId !== $order->id) {
+                    throw ValidationException::withMessages(['accept' => 'No se ha podido crear el pedido. Vuelve a intentarlo.']);
+                }
+            } else {
+                $order->update([
+                    'status' => $method === 'shared' ? 'payment-received' : 'awaiting-payment',
+                    'placed_at' => now(),
+                ]);
             }
-            $quote->update(['status' => 'accepted', 'order_id' => $order->id, 'accepted_at' => now()]);
+            $quote->update(['order_id' => $order->id]);
             app(OrderConfirmationEmails::class)->recordOrder($order, 'order');
 
             return $order;
         });
+    }
+
+    /**
+     * @return EloquentCollection<int, ProductVariant>
+     */
+    public function availableVariants(DesignQuote $quote): EloquentCollection
+    {
+        if (! $quote->product_id || ! StorefrontCatalog::products()->whereKey($quote->product_id)->exists()) {
+            throw ValidationException::withMessages(['accept' => 'Este producto ya no está disponible. Contacta con la tienda.']);
+        }
+        $quantities = $this->quantities($quote);
+        $variants = ProductVariant::query()->where('product_id', $quote->product_id)
+            ->whereIn('id', $quantities->keys())->with('values')->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        foreach ($quantities as $id => $quantity) {
+            $variant = $variants->get($id);
+            if (! $variant || ! $variant->canBeFulfilledAtQuantity($quantity)) {
+                throw ValidationException::withMessages(['accept' => 'No hay existencias suficientes de las tallas solicitadas. Contacta con la tienda.']);
+            }
+        }
+        foreach ($quote->garments as $garment) {
+            if ($variants->get($garment['variant_id'])->values->pluck('id')->sort()->values()->all() !== $garment['option_value_ids']) {
+                throw ValidationException::withMessages(['accept' => 'Las tallas o colores del producto han cambiado. Contacta con la tienda para revisar el presupuesto.']);
+            }
+        }
+
+        return $variants;
     }
 
     public function reject(DesignQuote $quote, int $revision): void
@@ -285,6 +302,14 @@ class DesignQuotes
         if ($quote->status !== 'quoted' || $quote->revision !== $revision || ! $quote->total_amount || $quote->vat_basis_points === null) {
             throw ValidationException::withMessages(['accept' => 'El presupuesto ha cambiado o ya no está disponible. Recarga la página.']);
         }
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    private function quantities(DesignQuote $quote): Collection
+    {
+        return collect($quote->garments)->groupBy('variant_id')->map(fn (Collection $rows): int => $rows->sum('quantity'));
     }
 
     private function hundredths(string $value): int

@@ -114,7 +114,7 @@ class ManualQuoteOrders
                 ...$address,
                 'type' => $type,
                 'contact_email' => $quote->email,
-                'contact_phone' => $quote->phone,
+                'contact_phone' => $address['contact_phone'] ?? $quote->phone,
             ]);
         }
 

@@ -78,6 +78,36 @@ class StorefrontTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    public function test_unknown_pages_show_the_branded_error_with_a_way_back_to_the_store(): void
+    {
+        $this->prepareStorefront();
+        CartSession::manager()->add($this->variant(), 3);
+
+        foreach (['/pagina-que-no-existe', '/products/producto-retirado', '/categorias/no-existe'] as $brokenLink) {
+            $this->get($brokenLink)->assertNotFound()
+                ->assertSee('Balón fuera')
+                ->assertSee('<meta name="robots" content="noindex, nofollow">', false)
+                ->assertSee('action="'.route('search.view').'"', false)
+                ->assertSee(route('category.view', 'futbol'))
+                ->assertSee('Running shoes');
+        }
+    }
+
+    public function test_missing_records_in_the_admin_panel_show_the_error_without_the_storefront_cart(): void
+    {
+        $this->prepareStorefront();
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+
+        $this->get('/lunar/orders/999999')->assertNotFound()
+            ->assertSee('Balón fuera')
+            ->assertDontSee('Abrir mi bolsa');
+    }
+
+    public function test_unknown_pages_requested_as_json_return_a_json_error(): void
+    {
+        $this->getJson('/pagina-que-no-existe')->assertNotFound()->assertJsonStructure(['message']);
+    }
+
     public function test_shipping_schedule_is_translated_into_spanish(): void
     {
         app()->setLocale('es');
@@ -179,8 +209,8 @@ class StorefrontTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertSee('<title>Equipaciones deportivas personalizadas en Toledo | '.config('app.name').'</title>', false)
-            ->assertSee('escuelas y clubes de pádel y otros deportes')
+            ->assertSee('<title>Proveedor de Material Deportivo y Ropa Deportiva al por Mayor en Toledo | '.config('app.name').'</title>', false)
+            ->assertSee('escuelas y clubes de pádel, otros deportes')
             ->assertSee('La Puebla de Montalbán')
             ->assertSee('toda la provincia de Toledo')
             ->assertSee('por teléfono, videollamada o en reuniones presenciales')
@@ -424,7 +454,7 @@ class StorefrontTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertSee('<title>Equipaciones deportivas personalizadas en Toledo | ', false)
+            ->assertSee('<title>Proveedor de Material Deportivo y Ropa Deportiva al por Mayor en Toledo | ', false)
             ->assertSee('<link rel="canonical" href="'.route('home').'"', false)
             ->assertSee('<meta name="robots" content="index, follow">', false);
 
@@ -1411,7 +1441,7 @@ class StorefrontTest extends TestCase
 
         $component = Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
             ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'back_number'])
-            ->assertSee('type="text" maxlength="13" placeholder="Ej. GARCÍA"', false)
+            ->assertSee('type="text" maxlength="13" placeholder="Ej. GARCÍA Máx. 13 caracteres"', false)
             ->assertSee('inputmode="numeric" maxlength="2"', false)
             ->set('garments.0.name', 'ABCDEFGHIJKLMN')->set('garments.0.number', '123')
             ->call('addToCart')
@@ -2018,7 +2048,8 @@ class StorefrontTest extends TestCase
         Livewire::test(CheckoutPage::class)
             ->set('billing', $this->address())->call('saveAddress', 'billing')
             ->set('paymentMethod', 'stripe')->call('checkout')
-            ->assertHasErrors('paymentMethod');
+            ->assertHasErrors('paymentMethod')
+            ->assertSee('El pago con tarjeta no está disponible en este momento.');
 
         $this->assertDatabaseCount('lunar_orders', 0);
     }

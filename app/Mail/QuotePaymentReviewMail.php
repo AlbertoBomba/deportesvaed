@@ -35,7 +35,7 @@ class QuotePaymentReviewMail extends Mailable
     public function content(): Content
     {
         return new Content(
-            text: 'mail.quote-payment-review',
+            markdown: 'mail.quote-payment-review',
         );
     }
 

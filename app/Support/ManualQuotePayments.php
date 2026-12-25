@@ -65,21 +65,20 @@ class ManualQuotePayments
 
         DB::transaction(function () use ($quote, $address, $revision, $method, $participants, $days): void {
             $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
-            if ($quote->origin === 'manual' && $quote->revision === $revision
+            if ($quote->revision === $revision
                 && in_array($quote->status, ['collecting', 'accepted'], true)) {
-                if ($quote->payment_method !== $method) {
+                if (($quote->payment_method ?? 'bank-transfer') !== $method) {
                     throw ValidationException::withMessages(['payment_method' => 'Este presupuesto ya fue aceptado con otra forma de pago.']);
                 }
 
                 return;
             }
-            if ($quote->origin !== 'manual' || $quote->status !== 'quoted' || $quote->revision !== $revision) {
+            if ($quote->status !== 'quoted' || $quote->revision !== $revision) {
                 throw ValidationException::withMessages(['accept' => 'El presupuesto ha cambiado o ya no está disponible. Recarga la página.']);
             }
             $currency = Currency::query()->where('code', 'EUR')->first();
-            $net = collect($quote->garments)->sum(fn (array $item): int => $item['unit_price'] * $item['quantity']) + $quote->shipping_amount;
             if (! $currency || (int) $currency->factor !== 100 || $quote->vat_basis_points === null
-                || $net + intdiv($net * $quote->vat_basis_points + 5000, 10000) !== $quote->total_amount) {
+                || ! $quote->total_amount || ! $this->totalMatchesItems($quote)) {
                 throw ValidationException::withMessages(['accept' => 'Los importes o la moneda del presupuesto requieren revisión.']);
             }
             $names = $method === 'shared' ? $participants : [$quote->name];
@@ -92,7 +91,7 @@ class ManualQuotePayments
                 throw ValidationException::withMessages(['participants' => 'El importe de cada pago con tarjeta supera el límite permitido.']);
             }
             if ($method !== 'bank-transfer') {
-                app(ManualQuoteOrders::class)->availableVariants($quote);
+                $this->orders($quote)->availableVariants($quote);
             }
             $quote->update([
                 'payment_method' => $method,
@@ -102,7 +101,7 @@ class ManualQuotePayments
                 'status' => $method === 'bank-transfer' ? 'accepted' : 'collecting',
             ]);
             if ($method === 'bank-transfer') {
-                app(ManualQuoteOrders::class)->create($quote, $address, $method);
+                $this->createOrder($quote, $address, $method);
             }
             if ($method !== 'bank-transfer') {
                 foreach ($names as $index => $name) {
@@ -116,6 +115,31 @@ class ManualQuotePayments
                 }
             }
         });
+    }
+
+    private function orders(DesignQuote $quote): DesignQuotes|ManualQuoteOrders
+    {
+        return $quote->origin === 'manual' ? app(ManualQuoteOrders::class) : app(DesignQuotes::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $address
+     */
+    private function createOrder(DesignQuote $quote, array $address, string $method): Order
+    {
+        return $quote->origin === 'manual'
+            ? app(ManualQuoteOrders::class)->create($quote, $address, $method)
+            : app(DesignQuotes::class)->createOrder($quote, $address, $method);
+    }
+
+    private function totalMatchesItems(DesignQuote $quote): bool
+    {
+        if ($quote->origin !== 'manual') {
+            return true;
+        }
+        $net = collect($quote->garments)->sum(fn (array $item): int => $item['unit_price'] * $item['quantity']) + $quote->shipping_amount;
+
+        return $net + intdiv($net * $quote->vat_basis_points + 5000, 10000) === $quote->total_amount;
     }
 
     public function statusUrl(DesignQuote $quote, bool $showParticipants = false): string
@@ -145,7 +169,7 @@ class ManualQuotePayments
         $attempt = DB::transaction(function () use ($quote, $shareId): object {
             $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
             $share = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->where('id', $shareId)->lockForUpdate()->first();
-            if (! $share || $quote->origin !== 'manual' || $quote->status !== 'collecting' || $share->paid_at) {
+            if (! $share || $quote->status !== 'collecting' || $share->paid_at) {
                 throw ValidationException::withMessages(['payment' => 'Este pago ya no está disponible.']);
             }
             if ($quote->payment_deadline && $quote->payment_deadline->lte(now()->addMinutes(31))) {
@@ -317,7 +341,7 @@ class ManualQuotePayments
             ->where('manual_quote_payment_attempts.status', 'creating')
             ->where('manual_quote_payment_attempts.expires_at', '<=', now()->addMinutes(31))
             ->select('manual_quote_shares.design_quote_id');
-        DesignQuote::query()->where('origin', 'manual')->where('status', 'collecting')
+        DesignQuote::query()->where('status', 'collecting')
             ->whereIn('id', $unresolvedQuoteIds)->orderBy('id')->chunkById(100, function ($quotes): void {
                 foreach ($quotes as $quote) {
                     DB::transaction(function () use ($quote): void {
@@ -333,7 +357,7 @@ class ManualQuotePayments
                     });
                 }
             });
-        DesignQuote::query()->where('origin', 'manual')->where('status', 'collecting')
+        DesignQuote::query()->where('status', 'collecting')
             ->whereNotNull('payment_deadline')->where('payment_deadline', '<=', now())
             ->orderBy('id')->chunkById(100, function ($quotes): void {
                 foreach ($quotes as $quote) {
@@ -345,7 +369,7 @@ class ManualQuotePayments
                     });
                 }
             });
-        DesignQuote::query()->where('origin', 'manual')->where('status', 'payment_review')
+        DesignQuote::query()->where('status', 'payment_review')
             ->whereNull('payment_review_notified_at')->orderBy('id')->chunkById(100, function ($quotes): void {
                 foreach ($quotes as $quote) {
                     app(OrderConfirmationEmails::class)->recordQuoteReview($quote);
@@ -371,7 +395,7 @@ class ManualQuotePayments
         }
         try {
             $order ??= DB::transaction(
-                fn () => app(ManualQuoteOrders::class)->create($quote, $quote->payment_address, $quote->payment_method)
+                fn (): Order => $this->createOrder($quote, $quote->payment_address, $quote->payment_method)
             );
         } catch (ValidationException $exception) {
             $this->review($quote, 'Los pagos están completos, pero no se ha podido crear el pedido: '.implode(' ', $exception->errors()['accept'] ?? []));
@@ -382,7 +406,7 @@ class ManualQuotePayments
         app(ManualQuoteOrders::class)->recordPayments($quote, $order);
         if ($quote->payment_method === 'stripe' && $order->status === 'awaiting-payment') {
             try {
-                app(ManualQuoteOrders::class)->availableVariants($quote);
+                $this->orders($quote)->availableVariants($quote);
             } catch (ValidationException $exception) {
                 $order->update(['status' => 'payment-review']);
                 $this->review($quote, 'Se ha recibido el pago, pero el pedido no tiene existencias suficientes o los productos han cambiado.');

@@ -1,9 +1,14 @@
+@php($cell = fn (?string $text): string => str_replace('|', '/', (string) $text))
 <x-mail::message>
-# {{ $quote->origin === 'manual' ? 'Presupuesto' : 'Presupuesto de diseño' }} #{{ $quote->id }}
+# {{ $paymentReceived ? 'Pago recibido' : match ($quote->status) {
+    'quoted' => 'Tu equipo, listo para jugar',
+    'requested', 'reviewing' => 'Calentando motores',
+    default => $quote->origin === 'manual' ? 'Tu presupuesto' : 'Tu presupuesto de diseño',
+} }}
 
 Hola {{ $quote->name }}:
 
-Estado: **{{ \App\Models\DesignQuote::STATUSES[$quote->status] }}**.
+{{ $quote->origin === 'manual' ? 'Presupuesto' : 'Presupuesto de diseño' }} **#{{ $quote->id }}**. Estado: **{{ \App\Models\DesignQuote::STATUSES[$quote->status] }}**.
 
 @if ($paymentReceived)
 Hemos recibido todos los pagos del presupuesto por **{{ $quote->formattedTotal() }}**.
@@ -12,26 +17,42 @@ El presupuesto necesita revisión antes de tramitar el pedido.
 @endif
 @endif
 
-Producto: {{ $quote->product_name }}.
-
-@foreach ($quote->garments as $garment)
-- {{ $garment['quantity'] }} × @if ($quote->origin === 'manual'){{ $garment['product_name'] }} @endif{{ $garment['option'] ?: $garment['sku'] }}
-@endforeach
-
 @if ($quote->status === 'quoted')
-Importe final: **{{ $quote->formattedTotal() }}**, IVA y envío incluidos.
+<x-mail::panel>
+Importe final
+
+## {{ $quote->formattedTotal() }}
+
+IVA y envío incluidos.
+</x-mail::panel>
 
 {{ $quote->message }}
+
+Puedes pagar por transferencia, con tarjeta o compartir el pago con tu equipo.
 @elseif ($quote->status === 'requested')
 Hemos recibido tu solicitud y las imágenes. La revisaremos antes de enviarte un presupuesto. Todavía no has realizado una compra.
-@elseif ($quote->status === 'accepted' && $quote->origin === 'design')
+@elseif ($quote->status === 'accepted' && $quote->origin === 'design' && in_array($quote->payment_method, [null, 'bank-transfer'], true))
 Tu pedido está pendiente de transferencia bancaria. Consulta el enlace para ver la referencia y las instrucciones de pago.
-@elseif ($quote->origin === 'manual' && $quote->status === 'collecting')
+@elseif ($quote->status === 'collecting')
 Consulta el enlace privado para ver las opciones de pago.
 @endif
 
+## La equipación
+
+@if ($quote->garments)
+<x-mail::table>
+| Prenda | Unidades |
+|:-------|---------:|
+@foreach ($quote->garments as $garment)
+| **{{ $cell($garment['product_name'] ?? $quote->product_name) }}** — {{ $cell($garment['option'] ?: $garment['sku']) }} | {{ $garment['quantity'] }} |
+@endforeach
+</x-mail::table>
+@else
+{{ $quote->product_name }}
+@endif
+
 <x-mail::button :url="$quote->customerUrl()">
-Consultar mi presupuesto
+{{ $quote->status === 'quoted' ? 'Ver y pagar mi presupuesto' : 'Consultar mi presupuesto' }}
 </x-mail::button>
 
 Este enlace es privado. No lo compartas: permite consultar y aceptar tu presupuesto.

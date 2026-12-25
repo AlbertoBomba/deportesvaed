@@ -1,13 +1,22 @@
 <x-mail::layout>
 <x-slot:header>
 <tr>
-<td class="header">
-<a href="{{ config('app.url') }}" class="brand">
-<img src="{{ asset('images/logo/logo_vaed.png') }}" width="90" alt="Deportes VAED" class="brand-logo">
-</a>
-<p class="brand-name">DEPORTES VAED</p>
-<p class="brand-tagline">TU EQUIPO, TU IDENTIDAD</p>
+<td class="header" align="center">
+<table class="footer header-inner" align="center" width="570" cellpadding="0" cellspacing="0" role="presentation">
+<tr>
+<td class="brand-cell" width="84">
+<a href="{{ config('app.url') }}" class="brand"><img src="{{ asset('images/logo/logo_vaed.png') }}" width="56" alt="Deportes VAED" class="brand-logo"></a>
 </td>
+<td class="brand-text">
+<p class="brand-name">DEPORTES VAED</p>
+<p class="brand-tagline">El deporte amateur primero</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td class="stripe" height="8">&nbsp;</td>
 </tr>
 </x-slot:header>
 

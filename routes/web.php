@@ -34,6 +34,9 @@ Route::view('/envios-y-entregas', 'pages.legal.shipping-policy')->name('shipping
 Route::view('/devoluciones-y-desistimiento', 'pages.personalized-returns')->name('returns.view');
 Route::view('/devoluciones-productos-personalizados', 'pages.personalized-returns')->name('personalized-returns.view');
 
+// Unmatched URLs run through the web middleware so the 404 page keeps the visitor's cart.
+Route::fallback(fn () => abort(404));
+
 Route::prefix('presupuestos')->name('design-quotes.')->middleware('throttle:60,1')->group(function (): void {
     Route::get('/{quotation:token}', [DesignQuoteController::class, 'show'])->name('show');
     Route::get('/{quotation}/estado-pagos', [DesignQuoteController::class, 'paymentStatus'])

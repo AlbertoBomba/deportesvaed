@@ -1,12 +1,12 @@
 <form wire:submit="saveShippingOption"
       class="checkout-panel">
-    <div class="flex items-center justify-between h-16 px-6 border-b border-gray-100">
-        <h2 class="flex items-center gap-3 text-base font-bold">
-            <span class="flex size-8 items-center justify-center rounded-full bg-paper text-xs text-accent">{{ $step }}</span> Método de envío
+    <div class="flex flex-wrap items-center justify-between gap-4 px-6 pt-6 pb-1 last:pb-6 sm:px-8">
+        <h2 class="panel-title flex items-center gap-4">
+            <x-player-shirt :number="$step" :active="$currentStep >= $step" /> Método de envío
         </h2>
 
         @if ($currentStep > $step)
-            <button class="px-5 py-2 text-sm font-medium text-gray-600 rounded-lg hover:bg-gray-100 hover:text-gray-700"
+            <button class="button-secondary min-h-11"
                     type="button"
                     wire:click.prevent="$set('currentStep', {{ $step }})">
                 Editar
@@ -15,29 +15,21 @@
     </div>
 
     @if ($currentStep >= $step)
-        <div class="p-6">
+        <div class="p-6 sm:p-8 sm:pt-6">
             @if ($currentStep == $step)
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     @forelse ($this->shippingOptions as $option)
-                        <div>
-                            <input class="peer sr-only"
+                        <label class="choice-card flex-row items-center gap-4" for="{{ $option->getIdentifier() }}">
+                            <span class="choice-icon"><x-store-icon name="truck" class="size-6" /></span>
+                            <span class="min-w-0 flex-1 font-black">{{ $option->getName() }}</span>
+                            <span class="text-lg font-black tabular-nums">{{ $option->getPrice()->formatted() }}</span>
+                            <input class="size-5 shrink-0"
                                    type="radio"
                                    wire:model.live="chosenShipping"
                                    name="shippingOption"
                                    value="{{ $option->getIdentifier() }}"
                                    id="{{ $option->getIdentifier() }}" />
-
-                            <label class="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-xl border border-ink/15 p-4 text-sm font-medium hover:bg-paper peer-checked:border-accent peer-checked:bg-paper peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent"
-                                   for="{{ $option->getIdentifier() }}">
-                                <p>
-                                    {{ $option->getName() }}
-                                </p>
-
-                                <p>
-                                    {{ $option->getPrice()->formatted() }}
-                                </p>
-                            </label>
-                        </div>
+                        </label>
                     @empty
                         <p class="col-span-full text-sm text-amber-800" role="alert">
                             No hay métodos de envío disponibles para esta dirección. Contacta con la tienda.
@@ -46,12 +38,12 @@
                 </div>
 
                 @if ($errors->has('chosenShipping'))
-                    <p class="p-4 text-sm text-red-500">
+                    <p class="mt-4 text-sm text-red-700">
                         {{ $errors->first('chosenShipping') }}
                     </p>
                 @endif
             @elseif($currentStep > $step && $this->shippingOption)
-                <dl class="flex flex-wrap max-w-xs text-sm">
+                <dl class="flex max-w-md flex-wrap text-sm">
                     <dt class="w-1/2 font-medium">
                         {{ $this->shippingOption->getDescription() }}
                     </dt>
@@ -63,8 +55,8 @@
             @endif
 
             @if ($step == $currentStep)
-                <div class="mt-6 text-right">
-                    <button class="button-primary"
+                <div class="mt-7">
+                    <button class="button-primary min-h-14 w-full text-base sm:w-auto"
                             type="submit"
                             wire:loading.attr="disabled"
                             wire:target="saveShippingOption"

@@ -8,15 +8,18 @@ use App\Support\DesignQuoteMail;
 use App\Support\DesignQuoteResource;
 use App\Support\DesignQuotes;
 use App\Support\ManageDesignQuotes;
+use App\Support\ManualQuotePayments;
 use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Transport\SesTransport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -231,7 +234,7 @@ class DesignQuoteTest extends TestCase
         $this->assertNotNull($quote->emailed_at);
         Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->quote->id === $quote->id);
         $this->app['auth']->shouldUse('web');
-        $this->get($quote->customerUrl())->assertOk()->assertSee('121,01 €')->assertSee('Aceptar presupuesto y pagar por transferencia');
+        $this->get($quote->customerUrl())->assertOk()->assertSee('121,01 €')->assertSee('Transferencia bancaria');
     }
 
     public function test_staff_without_order_permission_cannot_manage_quotes(): void
@@ -275,9 +278,83 @@ class DesignQuoteTest extends TestCase
         $this->assertSame($cartId, CartSession::current()->id);
         $this->assertSame($order->id, $quote->fresh()->order_id);
         $this->get($quote->customerUrl())->assertOk()->assertSee($order->reference)
-            ->assertSee('ES00 0000 0000 0000 0000 0000')->assertDontSee('Aceptar presupuesto y pagar por transferencia');
+            ->assertSee('ES00 0000 0000 0000 0000 0000')->assertDontSee('Elige cómo pagar');
         $order->update(['status' => 'payment-received']);
         $this->get($quote->customerUrl())->assertOk()->assertSee('Pago recibido')->assertDontSee('Realiza la transferencia');
+    }
+
+    public function test_acceptance_form_is_prefilled_with_the_request_details(): void
+    {
+        $quote = $this->quote($this->prepareProduct(), [
+            'status' => 'quoted', 'total_amount' => 12100, 'vat_basis_points' => 2100, 'revision' => 1,
+            'name' => 'José Alberto Martín Bomba', 'phone' => '611222333',
+        ]);
+
+        $html = $this->get($quote->customerUrl())->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/name="first_name"[^>]*value="José Alberto"/', $html);
+        $this->assertMatchesRegularExpression('/name="last_name"[^>]*value="Martín Bomba"/', $html);
+        $this->assertMatchesRegularExpression('/id="email"[^>]*value="ana@example.test"/', $html);
+        $this->assertMatchesRegularExpression('/name="contact_phone"[^>]*value="611222333"/', $html);
+        $this->assertMatchesRegularExpression('/<option value="'.Country::query()->sole()->id.'"\s+selected/', $html);
+    }
+
+    public function test_an_edited_phone_is_saved_in_the_order_addresses(): void
+    {
+        $quote = $this->quote($this->prepareProduct(), [
+            'status' => 'quoted', 'total_amount' => 12100, 'vat_basis_points' => 2100, 'revision' => 1,
+        ]);
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), [...$this->address(), 'contact_phone' => '699888777'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('699888777', Order::query()->sole()->shippingAddress->contact_phone);
+    }
+
+    public function test_shared_design_quote_creates_the_order_when_everyone_has_paid(): void
+    {
+        $quote = $this->payableDesignQuote();
+        $payments = app(ManualQuotePayments::class);
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), [
+            ...$this->address(), 'payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7,
+        ])->assertSessionHasNoErrors();
+        $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
+        $this->assertSame([6051, 6050], $shares->pluck('amount')->all());
+        $this->get($payments->statusUrl($quote, true))->assertOk()->assertSee('Luis');
+        $this->signInStaff();
+        $payments->markManual($quote, $shares[0]->id);
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $payments->markManual($quote, $shares[1]->id);
+
+        $order = Order::query()->sole();
+        $this->assertSame(12101, $order->total->value);
+        $this->assertSame('payment-received', $order->status);
+        $this->assertSame(12101, $order->transactions->sum('amount.value'));
+        $this->assertSame('accepted', $quote->fresh()->status);
+    }
+
+    public function test_card_design_quote_creates_the_order_after_the_payment_is_confirmed(): void
+    {
+        $quote = $this->payableDesignQuote();
+        Http::preventStrayRequests();
+        Http::fake(fn (Request $request) => Http::response([
+            'id' => 'cs_design', 'url' => 'https://checkout.stripe.com/design', 'expires_at' => (int) $request->data()['expires_at'],
+        ]));
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), [...$this->address(), 'payment_method' => 'stripe'])
+            ->assertRedirect('https://checkout.stripe.com/design');
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $attempt = DB::table('manual_quote_payment_attempts')->sole();
+        $this->assertTrue(app(ManualQuotePayments::class)->receiveStripe([
+            'id' => 'cs_design', 'payment_intent' => 'pi_design', 'amount_total' => 12101, 'currency' => 'eur',
+            'metadata' => ['manual_quote_share_id' => (string) $attempt->manual_quote_share_id, 'manual_quote_attempt_key' => $attempt->request_key],
+        ], 'evt_design'));
+
+        $order = Order::query()->sole();
+        $this->assertSame('payment-received', $order->status);
+        $this->assertSame(12101, $order->total->value);
+        $this->assertDatabaseHas('lunar_transactions', ['reference' => 'pi_design', 'amount' => 12101]);
     }
 
     #[TestWith(['requested', 1])]
@@ -589,6 +666,20 @@ class DesignQuoteTest extends TestCase
             'product_name' => 'Camiseta del equipo', 'name' => 'ANA', 'email' => 'ana@example.test',
             'garments' => [['variant_id' => $variant->id, 'quantity' => 3, 'option' => 'M, Rojo', 'sku' => $variant->sku, 'option_value_ids' => $variant->values->pluck('id')->sort()->values()->all()]],
             ...$attributes,
+        ]);
+    }
+
+    private function payableDesignQuote(): DesignQuote
+    {
+        config([
+            'services.stripe.secret' => 'sk_test_example',
+            'services.stripe.webhook_secret' => 'whsec_example',
+            'services.stripe.test_mode' => true,
+            'services.quote_alert_email' => 'alerts@example.test',
+        ]);
+
+        return $this->quote($this->prepareProduct(), [
+            'status' => 'quoted', 'total_amount' => 12101, 'vat_basis_points' => 2100, 'revision' => 1, 'message' => 'Todo incluido.',
         ]);
     }
 

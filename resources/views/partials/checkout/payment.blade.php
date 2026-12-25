@@ -5,33 +5,35 @@
 @endphp
 
 <div class="checkout-panel">
-    <div class="flex items-center h-16 px-6 border-b border-gray-100">
-        <h2 class="flex items-center gap-3 text-base font-bold"><span class="flex size-8 items-center justify-center rounded-full bg-paper text-xs text-accent">{{ $step }}</span> Confirmación y pago</h2>
+    <div class="px-6 pt-6 pb-1 last:pb-6 sm:px-8">
+        <h2 class="panel-title flex items-center gap-4"><x-player-shirt :number="$step" :active="$currentStep >= $step" /> Confirmación y pago</h2>
     </div>
     @if ($currentStep >= $step)
-        <form wire:submit="checkout" class="p-6 space-y-4">
-            <fieldset class="space-y-3">
-                <legend class="mb-3 text-sm font-bold">Método de pago</legend>
-                <label class="flex items-start gap-3 rounded-xl border border-ink/10 p-4">
-                    <input type="radio" name="paymentMethod" value="bank-transfer" wire:model="paymentMethod" class="mt-1">
-                    <span class="text-sm"><strong class="block">Transferencia bancaria</strong>Recibirás los datos bancarios al confirmar el pedido.</span>
-                </label>
-                <label @class([
-                    'flex items-start gap-3 rounded-xl border border-ink/10 p-4',
-                    'text-muted' => ! $stripePaymentAvailable,
-                ])>
-                    <input type="radio" name="paymentMethod" value="stripe" wire:model="paymentMethod"
-                        @disabled(! $stripePaymentAvailable)
-                        class="mt-1">
-                    <span class="text-sm">
-                        <strong class="block">Tarjeta bancaria</strong>
-                        @if ($stripePaymentAvailable)
-                            Paga de forma segura con tarjeta a través de Stripe.
-                        @else
-                            Configura las claves de Stripe para activar el pago con tarjeta.
-                        @endif
-                    </span>
-                </label>
+        <form wire:submit="checkout" class="space-y-5 p-6 sm:p-8 sm:pt-6">
+            <fieldset>
+                <legend class="mb-3 font-bold">Método de pago</legend>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="choice-card">
+                        <input type="radio" name="paymentMethod" value="bank-transfer" wire:model.live="paymentMethod" class="absolute top-5 right-5 size-5">
+                        <span class="choice-icon"><x-store-icon name="bank" class="size-6" /></span>
+                        <span class="text-lg leading-tight font-black">Transferencia bancaria</span>
+                        <span class="text-sm text-muted">Recibirás los datos bancarios al confirmar el pedido.</span>
+                    </label>
+                    <label class="choice-card">
+                        <input type="radio" name="paymentMethod" value="stripe" wire:model.live="paymentMethod"
+                            @disabled(! $stripePaymentAvailable)
+                            class="absolute top-5 right-5 size-5">
+                        <span class="choice-icon"><x-store-icon name="card" class="size-6" /></span>
+                        <span class="text-lg leading-tight font-black">Tarjeta bancaria</span>
+                        <span class="text-sm text-muted">
+                            @if ($stripePaymentAvailable)
+                                Paga de forma segura con tarjeta a través de Stripe.
+                            @else
+                                Configura las claves de Stripe para activar el pago con tarjeta.
+                            @endif
+                        </span>
+                    </label>
+                </div>
             </fieldset>
             @if ($paymentMethod === 'bank-transfer')
                 <p class="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm leading-6 text-orange-900">
@@ -42,7 +44,7 @@
                     Te redirigiremos a Stripe para completar el pago. El pedido se confirmará cuando Stripe notifique el pago.
                 </p>
             @endif
-            <button class="button-primary w-full sm:w-auto"
+            <button class="button-primary min-h-14 w-full text-base"
                     type="submit" wire:loading.attr="disabled" wire:target="checkout">
                 <span wire:loading.remove wire:target="checkout">
                     {{ $paymentMethod === 'stripe' ? 'Pagar con tarjeta' : 'Confirmar pedido' }}

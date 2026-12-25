@@ -1,10 +1,10 @@
 <div>
     <label @class([
-        'flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm',
-        'border-ink/15 bg-ink/5' => ! $errors->has('acceptsNoReturns'),
+        'flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm',
+        'border-ink/10 bg-white' => ! $errors->has('acceptsNoReturns'),
         $invalid => $errors->has('acceptsNoReturns'),
     ])>
-        <input type="checkbox" wire:model="acceptsNoReturns" class="mt-0.5 size-5 shrink-0 accent-ink"
+        <input type="checkbox" wire:model="acceptsNoReturns" class="mt-0.5 size-5 shrink-0"
             @if ($errors->has('acceptsNoReturns')) aria-invalid="true" @endif aria-describedby="no-returns-help-{{ $purchasable->id }}" />
         <span id="no-returns-help-{{ $purchasable->id }}">
             Entiendo que los productos personalizados pueden quedar excluidos del derecho de desistimiento. Esto no afecta a mis derechos legales si el producto tiene defectos o no es conforme.

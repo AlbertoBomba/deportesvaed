@@ -3,12 +3,12 @@
 
     <x-home-categories />
 
-    <section class="w-full  border-ink/15 bg-gradient-to-b from-black via-ink via-80% to-transparent">
-        <div class="grid w-full gap-5 px-5 py-6 sm:grid-cols-3 sm:gap-8 sm:px-8 lg:px-14">
-            @foreach (['01' => ['Elige tu ropa', 'Usa la cabeza, no las ganas'], '02' => ['Dinos escudo, logo, sponsor..', 'Dinos todo lo que quieras personalizar'], '03' => ['¡Empieza el partido!', 'Seguro que perderás el partido, asique pierde con estilo.']] as $number => [$title, $description])
-                <div class="flex items-start gap-4">
-                    <span class="eyebrow pt-1 text-white">{{ $number }}</span>
-                    <div><p class="text-sm font-bold text-white">{{ $title }}</p><p class="mt-1 text-xs leading-5 text-white/70">{{ $description }}</p></div>
+    <section class="bg-ink">
+        <div class="store-container grid gap-6 py-8 sm:grid-cols-3 sm:gap-8 lg:py-10">
+            @foreach ([['Elige tu ropa', 'Usa la cabeza, no las ganas'], ['Dinos escudo, logo, sponsor..', 'Dinos todo lo que quieras personalizar'], ['¡Empieza el partido!', 'Seguro que perderás el partido, asique pierde con estilo.']] as [$title, $description])
+                <div class="flex items-start gap-4 border-t-4 border-accent pt-5">
+                    <x-player-shirt :number="$loop->iteration" active />
+                    <div><p class="text-lg leading-tight font-black text-white uppercase italic">{{ $title }}</p><p class="mt-1.5 text-sm text-white/80">{{ $description }}</p></div>
                 </div>
             @endforeach
         </div>
@@ -17,10 +17,10 @@
     <div class="store-container">
         <section class="py-14 sm:py-20" aria-labelledby="latest-products">
             <div class="flex flex-wrap items-end justify-between gap-5">
-                <div><p class="eyebrow text-muted">Venga, campeón: mirar no cuenta como entrenar.</p><h2 id="latest-products" class="display-title mt-3 text-4xl sm:text-5xl">pilla algo, o si siendo un triste</h2></div>
-                <a class="flex items-center gap-3 border-b border-ink pb-2 text-xs font-bold" href="{{ route('search.view') }}" wire:navigate>Ver la colección (sin excusas) <x-store-icon class="size-4" /></a>
+                <div><p class="eyebrow text-muted">Venga, campeón: mirar no cuenta como entrenar.</p><h2 id="latest-products" class="display-title mt-3 text-4xl sm:text-6xl">pilla algo, o si siendo un triste</h2></div>
+                <a class="button-primary" href="{{ route('search.view') }}" wire:navigate>Ver la colección (sin excusas) <x-store-icon class="size-4" /></a>
             </div>
-            <div class="mt-9 grid grid-cols-2 gap-x-4 gap-y-9 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
+            <div class="mt-9 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
                 @forelse ($products as $product)
                     <x-product-card :product="$product" />
                 @empty
@@ -31,7 +31,7 @@
 
         <section class="mb-16 grid overflow-hidden rounded-2xl bg-[#e8e8de] md:grid-cols-[1fr_auto]">
             <div class="p-8 sm:p-12"><p class="eyebrow text-muted">¿Por qué somos diferentes?</p><h2 class="display-title mt-5 text-4xl sm:text-6xl">Muy sencillo...<br><span class="text-accent">Somos personas, y tratamos con personas.</span></h2><p class="mt-5 max-w-lg text-sm leading-7 text-muted">Desde La Puebla de Montalbán - Toledo ayudamos a escuelas y clubes de pádel, otros deportes... Incluso al equipo de 12 mataos que busca la escusa de el partido para tomar 4 cervezas después del partido. Sí, ayudamos a todo tipo de equipos de toda la provincia de Toledo a vestir sus colores. Te atendemos por teléfono, videollamada o en reuniones presenciales. Sí, en persona: todavía existe.</p></div>
-            <div class="flex items-end p-8 pt-0 sm:p-12 md:pl-0"><a class="button-secondary" href="{{ route('category.view', 'personalizacion') }}" wire:navigate>Personaliza el equipo <x-store-icon /></a></div>
+            <div class="flex items-end p-8 pt-0 sm:p-12 md:pl-0"><a class="button-primary" href="{{ route('category.view', 'personalizacion') }}" wire:navigate>Personaliza el equipo <x-store-icon /></a></div>
         </section>
 
     </div>
@@ -53,7 +53,7 @@
             </header>
 
             <div class="space-y-4">
-                <h3 class="text-lg font-bold">La técnica adecuada para cada prenda.</h3>
+                <h3 class="panel-title">La técnica adecuada para cada prenda.</h3>
                 <dl class="space-y-4 text-sm leading-6">
                     <div>
                         <dt class="font-bold text-accent">Vinilo PU</dt>
@@ -71,7 +71,7 @@
             </div>
 
             <div class="space-y-3 border-t border-white/20 pt-6">
-                <h3 class="text-lg font-bold">Primero lo probamos. Después te lo contamos.</h3>
+                <h3 class="panel-title">Primero lo probamos. Después te lo contamos.</h3>
                 <p class="text-sm leading-7 text-white/80">Todos los productos de la web los hemos probado antes. Así podemos darte una descripción clara, sencilla y precisa: para qué sirve mejor cada prenda o material de entrenamiento, qué puedes esperar y cuándo elegirlo. Sin tecnicismos de más. Sin venderte humo.</p>
             </div>
 

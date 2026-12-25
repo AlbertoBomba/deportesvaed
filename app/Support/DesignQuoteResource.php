@@ -127,11 +127,11 @@ class DesignQuoteResource extends BaseResource
             SelectFilter::make('status')->label('Estado')->options(DesignQuote::STATUSES),
         ])->recordActions([
             Action::make('viewPaymentStatus')->label('Estado de pagos')->icon('heroicon-o-link')
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' || $record->payment_method !== null)
                 ->url(fn (DesignQuote $record): string => URL::signedRoute('design-quotes.payment-status', ['quotation' => $record->id]))
                 ->openUrlInNewTab(),
             Action::make('viewManualPayments')->label('Detalle de pagos')->icon('heroicon-o-banknotes')
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->payment_method !== null)
+                ->visible(fn (DesignQuote $record): bool => $record->payment_method !== null)
                 ->modalHeading(fn (DesignQuote $record): string => 'Pagos del presupuesto #'.$record->id)
                 ->modalContent(function (DesignQuote $record) {
                     app(DesignQuotes::class)->authorizeStaff();
@@ -175,8 +175,8 @@ class DesignQuoteResource extends BaseResource
                     Notification::make()->success()->title('Presupuesto guardado; correo pendiente de envío')->send();
                 }),
             Action::make('markSharePaid')->label('Marcar participación pagada')
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual'
-                    && $record->payment_method === 'shared' && $record->status === 'collecting')
+                ->visible(fn (DesignQuote $record): bool => $record->payment_method === 'shared'
+                    && $record->status === 'collecting')
                 ->schema([
                     Select::make('share_id')->label('Participante')->required()
                         ->options(fn (DesignQuote $record): array => DB::table('manual_quote_shares')
