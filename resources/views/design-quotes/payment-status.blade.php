@@ -6,6 +6,7 @@
     $isShared = $quote->payment_method === 'shared';
     $hasShares = $shares->isNotEmpty() && ! in_array($quote->status, ['draft', 'quoted'], true);
     $paidCount = $shares->whereNotNull('paid_at')->count();
+    $recoveryShare = $errors->has('replace_payment') ? $shares->firstWhere('id', (int) old('share_id')) : null;
     $canStartPayment = $quote->status === 'collecting' && (! $quote->payment_deadline || $quote->payment_deadline->gt(now()->addMinutes(31)));
     $headline = match (true) {
         $quote->status === 'draft' => 'Los pagos todavía no están disponibles',
@@ -54,9 +55,40 @@
     @endif
 >
     @if ($errors->any())
-        <ul class="mb-6 rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800" role="alert">
-            @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-        </ul>
+        <div class="mb-6 rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800" role="alert">
+            <ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+            @if ($recoveryShare && is_string(old('receipt_email')))
+                <noscript>
+                    <form method="POST" action="{{ $payments->shareUrl($quote, $recoveryShare->id, $showParticipants) }}" class="mt-4">
+                        @csrf
+                        <input type="hidden" name="receipt_email" value="{{ old('receipt_email') }}" />
+                        <input type="hidden" name="replace_payment" value="1" />
+                        <button type="submit" class="button-primary">Cerrar la sesión anterior y continuar</button>
+                    </form>
+                </noscript>
+            @endif
+        </div>
+        <dialog x-data x-init="$nextTick(() => $el.showModal())" role="alertdialog" aria-modal="true" aria-labelledby="payment-alert-title" aria-describedby="payment-alert-description"
+            class="m-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-2xl bg-white p-0 text-ink shadow-2xl backdrop:bg-black/60">
+            <div class="panel-header"><h2 id="payment-alert-title" class="text-xl font-black uppercase italic">Atención al pago</h2></div>
+            <div class="space-y-5 p-6">
+                <ul id="payment-alert-description" class="space-y-2 text-sm leading-relaxed text-muted">
+                    @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+                </ul>
+                @if ($recoveryShare && is_string(old('receipt_email')))
+                    <p class="font-bold">{{ $showParticipants ? $recoveryShare->participant : 'Participación '.($shares->search(fn ($share) => $share->id === $recoveryShare->id) + 1) }}</p>
+                    <p class="text-sm text-muted">Correo para la nueva sesión: <strong class="break-all text-ink">{{ old('receipt_email') }}</strong></p>
+                    <p class="text-sm text-muted">La sesión anterior dejará de funcionar. Solo continuaremos si Stripe confirma que no está pagada y puede cerrarse.</p>
+                    <form method="POST" action="{{ $payments->shareUrl($quote, $recoveryShare->id, $showParticipants) }}" class="space-y-3">
+                        @csrf
+                        <input type="hidden" name="receipt_email" value="{{ old('receipt_email') }}" />
+                        <input type="hidden" name="replace_payment" value="1" />
+                        <button type="submit" class="button-primary w-full">Cerrar la sesión anterior y continuar</button>
+                    </form>
+                @endif
+                <button type="button" class="button-secondary w-full" x-on:click="$el.closest('dialog').close()" autofocus>Volver</button>
+            </div>
+        </dialog>
     @endif
     @if ($hasShares)
         <div class="mb-8 grid gap-5 lg:grid-cols-2">

@@ -160,14 +160,14 @@ class ManualQuotePayments
         ]);
     }
 
-    public function startPayment(DesignQuote $quote, int $shareId, bool $showParticipants = false, ?string $receiptEmail = null): string
+    public function startPayment(DesignQuote $quote, int $shareId, bool $showParticipants = false, ?string $receiptEmail = null, bool $replacePayment = false): string
     {
         if (! app(StripeCheckout::class)->isConfigured()
             || ! filter_var(config('services.quote_alert_email'), FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessages(['payment' => 'El pago con tarjeta no está disponible.']);
         }
 
-        $attempt = DB::transaction(function () use ($quote, $shareId, $receiptEmail): object {
+        $attempt = DB::transaction(function () use ($quote, $shareId, $receiptEmail, $replacePayment): object {
             $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
             $share = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->where('id', $shareId)->lockForUpdate()->first();
             if (! $share || $quote->status !== 'collecting' || $share->paid_at) {
@@ -190,10 +190,19 @@ class ManualQuotePayments
                     $attempt->status = 'expired';
                 } else {
                     if ($quote->payment_method === 'shared' && $attempt->receipt_email !== $receiptEmail) {
-                        throw ValidationException::withMessages(['payment' => 'Ya hay una sesión de pago iniciada para esta participación. Utiliza el mismo correo o contacta con la tienda.']);
+                        if (! $attempt->stripe_session_id) {
+                            throw ValidationException::withMessages(['payment' => 'La sesión anterior no se ha podido confirmar. Contacta con la tienda antes de volver a pagar.']);
+                        }
+                        if (! $replacePayment) {
+                            throw ValidationException::withMessages(['replace_payment' => 'Ya existe una sesión con otro correo o creada antes de solicitarlo. Puedes cerrar esa sesión y comenzar otra.']);
+                        }
+                        if (! $this->resolveExpiredAttempt($attempt, expireOpen: true)) {
+                            throw ValidationException::withMessages(['payment' => 'No se ha podido cerrar la sesión anterior sin riesgo de duplicar el pago. Contacta con la tienda.']);
+                        }
+                        $attempt->status = 'expired';
+                    } else {
+                        return $attempt;
                     }
-
-                    return $attempt;
                 }
             }
             if ($attempt && $attempt->status !== 'expired') {
@@ -309,6 +318,9 @@ class ManualQuotePayments
                 DB::table('manual_quote_shares')->where('id', $share->id)->update([
                     'paid_at' => now(), 'paid_method' => 'stripe', 'payer_email' => $attempt->receipt_email, 'updated_at' => now(),
                 ]);
+                if ($quote->payment_method === 'shared') {
+                    app(OrderConfirmationEmails::class)->recordSharedPayment($quote, $share, $attempt->receipt_email);
+                }
                 if ($quote->payment_deadline && $quote->payment_deadline->lte(now())) {
                     $this->review($quote, 'Se ha recibido una confirmación de pago después del plazo.');
                 }
@@ -343,6 +355,7 @@ class ManualQuotePayments
             DB::table('manual_quote_shares')->where('id', $shareId)->update([
                 'paid_at' => now(), 'paid_method' => 'manual', 'payer_email' => $payerEmail, 'updated_at' => now(),
             ]);
+            app(OrderConfirmationEmails::class)->recordSharedPayment($quote, $share, $payerEmail);
             $this->finishIfPaid($quote);
         });
     }
@@ -541,9 +554,10 @@ class ManualQuotePayments
         app(OrderConfirmationEmails::class)->recordQuoteReview($quote);
     }
 
-    private function resolveExpiredAttempt(object $attempt): bool
+    private function resolveExpiredAttempt(object $attempt, bool $expireOpen = false): bool
     {
-        if ($attempt->status !== 'open' || ! $attempt->stripe_session_id || Carbon::parse($attempt->expires_at)->isFuture()) {
+        if ($attempt->status !== 'open' || ! $attempt->stripe_session_id
+            || (! $expireOpen && Carbon::parse($attempt->expires_at)->isFuture())) {
             return false;
         }
         try {
@@ -552,6 +566,20 @@ class ManualQuotePayments
                 ->connectTimeout(5)->timeout(15)
                 ->get('https://api.stripe.com/v1/checkout/sessions/'.$attempt->stripe_session_id)
                 ->throw()->json();
+            if (! is_array($session) || ($session['id'] ?? null) !== $attempt->stripe_session_id
+                || ($session['livemode'] ?? null) !== ! (bool) config('services.stripe.test_mode', true)) {
+                return false;
+            }
+            if ($expireOpen && ($session['status'] ?? null) === 'open' && ($session['payment_status'] ?? null) === 'unpaid') {
+                $session = Http::asForm()->withBasicAuth((string) config('services.stripe.secret'), '')
+                    ->withHeaders([
+                        'Stripe-Version' => '2026-12-16.endive',
+                        'Idempotency-Key' => 'expire-manual-quote-'.$attempt->request_key,
+                    ])
+                    ->connectTimeout(5)->timeout(15)
+                    ->post('https://api.stripe.com/v1/checkout/sessions/'.$attempt->stripe_session_id.'/expire')
+                    ->throw()->json();
+            }
         } catch (ConnectionException|RequestException $exception) {
             report($exception);
             throw ValidationException::withMessages(['payment' => 'No se ha podido comprobar el intento anterior de Stripe.']);

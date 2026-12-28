@@ -86,6 +86,32 @@ class OrderConfirmationEmails
         });
     }
 
+    public function recordSharedPayment(DesignQuote $quote, object $share, ?string $payerEmail): void
+    {
+        $recipients = [];
+        if ($payerEmail) {
+            $recipients['payer'] = $payerEmail;
+        } else {
+            Log::warning('La participación pagada no tiene correo para su confirmación.', ['share_id' => $share->id]);
+        }
+        if (! $payerEmail || strcasecmp($payerEmail, $quote->email) !== 0) {
+            $recipients['organizer'] = $quote->email;
+        }
+
+        foreach ($recipients as $role => $recipient) {
+            DB::table('customer_confirmation_emails')->upsert([[
+                'design_quote_id' => $quote->id,
+                'type' => "shared-payment:{$share->id}:{$role}",
+                'payload' => json_encode([
+                    'recipient' => $recipient, 'participant' => $share->participant,
+                    'amount' => $share->amount, 'role' => $role,
+                ], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]], ['design_quote_id', 'type'], ['design_quote_id']);
+        }
+    }
+
     public function recordSharedUpdate(DesignQuote $quote, string $kind): void
     {
         DB::transaction(function () use ($quote, $kind): void {
@@ -211,6 +237,20 @@ class OrderConfirmationEmails
                 $shares = DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)->orderBy('id')->get()->all();
                 app(QuoteMailDelivery::class)->ensureConfigured();
                 Mail::to($recipient)->send(new SharedQuoteUpdateMail($quote, 'admin', shares: $shares));
+            } elseif (str_starts_with($email->type, 'shared-payment:')) {
+                $quote = DesignQuote::query()->with('order')->findOrFail($email->design_quote_id);
+                $payload = json_decode($email->payload, true, flags: JSON_THROW_ON_ERROR);
+                if (! filter_var($payload['recipient'], FILTER_VALIDATE_EMAIL)) {
+                    throw new RuntimeException('La dirección de confirmación de pago no es válida.');
+                }
+                $shares = $payload['role'] === 'organizer' || strcasecmp($payload['recipient'], $quote->email) === 0
+                    ? DB::table('manual_quote_shares')->where('design_quote_id', $quote->id)
+                        ->orderBy('id')->get(['participant', 'paid_at'])->all()
+                    : [];
+                app(QuoteMailDelivery::class)->ensureConfigured();
+                Mail::to($payload['recipient'])->send(new SharedQuoteUpdateMail(
+                    $quote, 'payment-'.$payload['role'], $payload['participant'], $payload['amount'], shares: $shares,
+                ));
             } elseif (str_starts_with($email->type, 'shared-deadline:') || str_starts_with($email->type, 'shared-completed:') || str_starts_with($email->type, 'shared-partial:')) {
                 $quote = DesignQuote::query()->with('order')->findOrFail($email->design_quote_id);
                 $payload = json_decode($email->payload, true, flags: JSON_THROW_ON_ERROR);

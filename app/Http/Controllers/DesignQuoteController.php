@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Lunar\Models\Country;
 use Lunar\Models\ProductVariant;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -110,15 +111,23 @@ class DesignQuoteController extends Controller
     public function payShare(Request $request, DesignQuote $quotation, int $share, ManualQuotePayments $payments): RedirectResponse
     {
         $showParticipants = $request->boolean('participants') && $quotation->payment_method === 'shared';
-        $data = $request->validate([
-            'receipt_email' => [$quotation->payment_method === 'shared' ? 'required' : 'nullable', 'email', 'max:255'],
-        ], [
-            'receipt_email.required' => 'Indica tu correo para recibir el resguardo.',
-            'receipt_email.email' => 'Introduce un correo electrónico válido.',
-        ]);
         try {
-            return redirect()->away($payments->startPayment($quotation, $share, $showParticipants, $data['receipt_email'] ?? null))
+            $data = $request->validate([
+                'receipt_email' => [$quotation->payment_method === 'shared' ? 'required' : 'nullable', 'email', 'max:255'],
+                'replace_payment' => ['nullable', 'boolean'],
+            ], [
+                'receipt_email.required' => 'Indica tu correo para recibir el resguardo.',
+                'receipt_email.email' => 'Introduce un correo electrónico válido.',
+            ]);
+
+            return redirect()->away($payments->startPayment($quotation, $share, $showParticipants, $data['receipt_email'] ?? null, (bool) ($data['replace_payment'] ?? false)))
                 ->withHeaders($this->privateHeaders());
+        } catch (ValidationException $exception) {
+            return redirect($payments->statusUrl($quotation, $showParticipants))->withErrors($exception->errors())
+                ->withInput([
+                    'share_id' => $share,
+                    'receipt_email' => is_string($request->input('receipt_email')) ? $request->input('receipt_email') : '',
+                ])->withHeaders($this->privateHeaders());
         } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
             report($exception);
 

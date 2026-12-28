@@ -160,6 +160,11 @@ en partes iguales y los céntimos sobrantes se asignan a las primeras partes.
 El enlace **Estado de pagos** se puede compartir: muestra números de participación
 pero no el nombre ni los datos del cliente. El enlace privado muestra qué nombre
 corresponde a cada número. Cada pago con tarjeta debe ser de al menos 0,50 €.
+Al confirmar cada participación, VAED registra un correo para el pagador y otro
+para el organizador; si comparten dirección, se envía uno solo. El correo del
+organizador muestra el estado de todas las participaciones en el momento del
+envío. Estos avisos no se generan para pagos que ya estaban registrados antes de
+activar esta función.
 
 El pedido compartido se crea solo después de confirmar todos los pagos. No se
 reserva stock. Si vence el plazo, llega una confirmación tardía o falta stock,
@@ -168,7 +173,10 @@ pagos; no se efectúan devoluciones automáticas. El personal puede registrar un
 pago manual desde Lunar, siempre que no exista una sesión de Stripe sin resolver
 para esa participación. **Detalle de pagos** muestra los intentos y el motivo de
 revisión. Las sesiones caducadas solo se sustituyen después de comprobar en
-Stripe que han caducado sin pago. Los avisos administrativos requieren
+Stripe que han caducado sin pago. Si se introduce otro correo, el usuario puede
+confirmar el cierre de la sesión anterior; solo se abre una nueva cuando Stripe
+confirma que la anterior está caducada y sin pagar. Los intentos cuyo resultado
+no se puede confirmar requieren revisión manual. Los avisos administrativos requieren
 `QUOTE_ALERT_EMAIL`; sin este dato no se aceptan pagos de presupuestos con tarjeta.
 Las revisiones no se reanudan automáticamente: resuélvelas manualmente en Stripe
 y Lunar. Los nombres de participantes y los intentos de pago permanecen en la
@@ -196,8 +204,8 @@ pedido de transferencia autorizado o la sesión de Stripe creada. Las
 confirmaciones de pedido y pago se guardan en la base de datos y la tarea
 `confirmations:send` las envía cada minuto. El pago con tarjeta se confirma
 únicamente tras recibir y validar el webhook de Stripe; el de transferencia,
-cuando el personal cambia el pedido a **Pago recibido**. Los pagos compartidos
-se confirman al completar todas las participaciones. Si falla un envío programado,
+cuando el personal cambia el pedido a **Pago recibido**. El pedido compartido
+se confirma al completar todas las participaciones. Si falla un envío programado,
 se registra el error y se vuelve a intentar después de cinco minutos. También se
 reintenta la confirmación inicial de una solicitud de diseño si falló al enviarse.
 Supervisa el scheduler y los registros: la aceptación por el proveedor no garantiza

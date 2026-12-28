@@ -26,6 +26,7 @@ class SharedQuoteUpdateMail extends Mailable
                 'deadline' => 'Tu pago compartido está en revisión #'.$this->quote->id,
                 'completed' => 'Pedido del equipo confirmado #'.$this->quote->id,
                 'partial' => 'Pedido del equipo gestionado #'.$this->quote->id,
+                'payment-payer', 'payment-organizer' => 'Pago recibido · Presupuesto #'.$this->quote->id,
             },
         );
     }

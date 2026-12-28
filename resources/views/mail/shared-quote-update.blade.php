@@ -1,5 +1,37 @@
 <x-mail::message>
-@if ($kind === 'admin')
+@if (in_array($kind, ['payment-payer', 'payment-organizer'], true))
+# Pago recibido
+
+@if ($kind === 'payment-payer')
+Hola {{ $participant }}, hemos registrado tu pago para el presupuesto #{{ $quote->id }}.
+@else
+Hemos registrado el pago de **{{ $participant }}** para el presupuesto #{{ $quote->id }}.
+@endif
+
+<x-mail::panel>
+Importe de la participación
+
+## {{ number_format($amount / 100, 2, ',', '.') }} €
+</x-mail::panel>
+
+@if ($shares)
+## Estado de las participaciones
+
+@foreach ($shares as $share)
+- {{ $share->participant }}: {{ $share->paid_at ? 'pagado' : 'pendiente' }}
+@endforeach
+@endif
+
+@if ($quote->status === 'payment_review')
+Los pagos requieren revisión por VAED antes de tramitar el pedido.
+@elseif ($quote->order)
+El pedido {{ $quote->order->reference }} está registrado.
+@elseif ($quote->payment_deadline?->isPast())
+El plazo ha terminado. VAED revisará los pagos antes de tramitar el pedido.
+@else
+El pedido se tramitará cuando se confirmen todos los pagos. Si vence el plazo antes, VAED revisará los pagos y lo gestionará manualmente.
+@endif
+@elseif ($kind === 'admin')
 # Pago compartido: intervención necesaria
 
 Ha terminado el plazo del presupuesto #{{ $quote->id }} sin que se hayan confirmado todos los pagos. Revisa los pagos y genera el pedido manualmente, ajustando las prendas y el importe con el organizador.
