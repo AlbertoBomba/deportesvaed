@@ -1,4 +1,5 @@
-<div>
+<div x-data
+    x-on:checkout-step-changed="$root.querySelector(`[data-checkout-step='${$event.detail.step}']`)?.scrollIntoView({ block: 'start', behavior: 'instant' })">
     <x-page-hero compact image="images/category-customization-pexels-33650428.jpg" eyebrow="Un paso más hacia tu próxima meta" title="Ya casi es tuyo"
         :step="$cart && $cart->lines->isNotEmpty() && $cart->isShippable() ? $currentStep : null" :steps="['Dirección', 'Envío', 'Factura', 'Pago']" steps-label="Pasos de la compra">
         <x-slot:description><p>Completa tus datos y revisa tu pedido antes de confirmarlo.</p></x-slot:description>

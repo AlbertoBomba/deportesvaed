@@ -4,7 +4,7 @@
         && str_starts_with((string) config('services.stripe.webhook_secret'), 'whsec_');
 @endphp
 
-<div class="checkout-panel">
+<div class="checkout-panel scroll-mt-6" data-checkout-step="{{ $step }}">
     <div class="px-6 pt-6 pb-1 last:pb-6 sm:px-8">
         <h2 class="panel-title flex items-center gap-4"><x-player-shirt :number="$step" :active="$currentStep >= $step" /> Confirmación y pago</h2>
     </div>

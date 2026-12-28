@@ -1871,7 +1871,9 @@ class StorefrontTest extends TestCase
         $cart = CartSession::manager()->add($this->variant());
         $component = Livewire::test(CheckoutPage::class)
             ->call('saveAddress', 'shipping')
-            ->assertHasErrors(['shipping.first_name', 'shipping.country_id', 'shipping.contact_email']);
+            ->assertHasErrors(['shipping.first_name', 'shipping.contact_email'])
+            ->assertHasNoErrors('shipping.country_id')
+            ->assertNotDispatched('checkout-step-changed');
 
         $component->set('shipping', [...$this->address(), 'cart_id' => 9999, 'shipping_option' => 'forged'])
             ->call('saveAddress', 'shipping')->assertHasNoErrors();
@@ -1881,6 +1883,36 @@ class StorefrontTest extends TestCase
         $this->assertSame('Ada', $cart->billingAddress->first_name);
         $this->assertNull($cart->shippingAddress->shipping_option);
         $this->assertSame($cart->id, $cart->shippingAddress->cart_id);
+    }
+
+    public function test_checkout_always_uses_spain_as_the_address_country(): void
+    {
+        $this->prepareStorefront();
+        $spain = Country::query()->where('iso2', 'ES')->sole();
+        $france = Country::factory()->create(['name' => 'France', 'iso2' => 'FR', 'iso3' => 'FRA']);
+        $cart = CartSession::manager()->add($this->variant());
+
+        Livewire::test(CheckoutPage::class)
+            ->assertDontSee('Selecciona un país')
+            ->set('shipping', [...$this->address(), 'country_id' => $france->id])
+            ->call('saveAddress', 'shipping')->assertHasNoErrors();
+
+        $cart->refresh();
+        $this->assertSame($spain->id, $cart->shippingAddress->country_id);
+        $this->assertSame($spain->id, $cart->billingAddress->country_id);
+    }
+
+    public function test_checkout_rejects_a_previously_saved_address_outside_spain(): void
+    {
+        $this->prepareStorefront();
+        $france = Country::factory()->create(['name' => 'France', 'iso2' => 'FR', 'iso3' => 'FRA']);
+        $variant = $this->variant();
+        $variant->update(['shippable' => false]);
+        CartSession::manager()->add($variant)->setBillingAddress([...$this->address(), 'country_id' => $france->id]);
+
+        Livewire::test(CheckoutPage::class)->call('checkout')->assertHasErrors('billing.country_id');
+
+        $this->assertDatabaseCount('lunar_orders', 0);
     }
 
     public function test_physical_checkout_without_shipping_is_explicitly_blocked(): void
@@ -1919,8 +1951,10 @@ class StorefrontTest extends TestCase
         Livewire::test(CheckoutPage::class)
             ->set('shipping', $this->address())->call('saveAddress', 'shipping')
             ->assertSee('Envío estándar')
+            ->assertDispatched('checkout-step-changed', step: 2)
             ->set('chosenShipping', 'standard')->call('saveShippingOption')
             ->assertHasNoErrors()
+            ->assertDispatched('checkout-step-changed', step: 4)
             ->call('checkout')->assertHasNoErrors()
             ->assertRedirect(route('checkout-success.view'));
 

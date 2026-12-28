@@ -99,6 +99,7 @@ class CheckoutPage extends Component
     {
         abort_unless(in_array($type, ['shipping', 'billing'], true), 404);
         abort_unless($this->cart && $this->cart->lines->isNotEmpty(), 404);
+        $this->{$type}['country_id'] = Country::query()->where('iso2', 'ES')->value('id');
         $validated = $this->validate($this->getAddressValidation($type))[$type];
         $cart = $this->cart;
 
@@ -117,6 +118,7 @@ class CheckoutPage extends Component
 
         $this->refreshCart();
         $this->determineCheckoutStep();
+        $this->dispatch('checkout-step-changed', step: $this->currentStep);
     }
 
     public function saveShippingOption(): void
@@ -142,6 +144,7 @@ class CheckoutPage extends Component
 
         $this->refreshCart();
         $this->determineCheckoutStep();
+        $this->dispatch('checkout-step-changed', step: $this->currentStep);
     }
 
     public function checkout(StripeCheckout $stripeCheckout, OrderConfirmationEmails $confirmationEmails): void
@@ -292,11 +295,6 @@ class CheckoutPage extends Component
             && $cart->lines->contains(fn ($line): bool => (bool) data_get($line->meta, 'personalization.options', []));
     }
 
-    public function getCountriesProperty(): Collection
-    {
-        return Country::query()->orderBy('name')->get();
-    }
-
     public function getShippingOptionsProperty(): Collection
     {
         return $this->cart ? ShippingManifest::getOptions($this->cart) : collect();
@@ -313,7 +311,7 @@ class CheckoutPage extends Component
             "{$type}.first_name" => ['required', 'string', 'max:255'],
             "{$type}.last_name" => ['required', 'string', 'max:255'],
             "{$type}.line_one" => ['required', 'string', 'max:255'],
-            "{$type}.country_id" => ['required', 'integer', Rule::exists(Country::class, 'id')],
+            "{$type}.country_id" => ['required', 'integer', Rule::exists(Country::class, 'id')->where('iso2', 'ES')],
             "{$type}.city" => ['required', 'string', 'max:255'],
             "{$type}.postcode" => ['required', 'string', 'max:50'],
             "{$type}.company_name" => ['nullable', 'string', 'max:255'],

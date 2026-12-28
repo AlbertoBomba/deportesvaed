@@ -5,7 +5,7 @@
         'city' => 'address-level2', 'state' => 'address-level1', 'postcode' => 'postal-code',
     ];
 @endphp
-<form wire:submit="saveAddress('{{ $type }}')" class="checkout-panel">
+<form wire:submit="saveAddress('{{ $type }}')" class="checkout-panel scroll-mt-6" data-checkout-step="{{ $step }}">
     <div class="flex flex-wrap items-center justify-between gap-4 px-6 pt-6 pb-1 last:pb-6 sm:px-8">
         <h2 class="panel-title flex items-center gap-4"><x-player-shirt :number="$step" :active="$currentStep >= $step" />{{ $type === 'shipping' ? 'Dirección de envío' : 'Datos de facturación' }}</h2>
         @if ($type === 'shipping' && $step === $currentStep)
@@ -38,15 +38,6 @@
                                           :autocomplete="$type.' '.$autocomplete[$field]" />
                         </x-input.group>
                     @endforeach
-                    <x-input.group label="País" :errors="$errors->get($type.'.country_id')" required>
-                        <select class="field"
-                                wire:model="{{ $type }}.country_id">
-                            <option value="">Selecciona un país</option>
-                            @foreach ($this->countries as $country)
-                                <option value="{{ $country->id }}">{{ $country->native ?: $country->name }}</option>
-                            @endforeach
-                        </select>
-                    </x-input.group>
                 </div>
                 <button class="button-primary mt-7 min-h-14 w-full text-base sm:w-auto"
                         type="submit" wire:loading.attr="disabled" wire:target="saveAddress">
@@ -59,8 +50,7 @@
                             <p>{{ $this->{$type}[$field] }}</p>
                         @endif
                     @endforeach
-                    @php($country = $this->countries->firstWhere('id', $this->{$type}['country_id'] ?? null))
-                    <p>{{ $country?->native ?: $country?->name }}</p>
+                    <p>España</p>
                 </div>
             @endif
         </div>
