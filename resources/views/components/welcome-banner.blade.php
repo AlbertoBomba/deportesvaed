@@ -14,7 +14,7 @@
     </div>
 
     {{-- CONTENIDO ALINEADO CON LA CABECERA DE LA WEB --}}
-    <div class="hero-scroll-content store-container relative z-10 flex min-h-[82vh] flex-col justify-between py-12 sm:py-16 lg:min-h-[680px] lg:py-20">
+    <div class="hero-scroll-content store-container relative z-10 flex min-h-[82vh] flex-col justify-between py-[clamp(2rem,6vh,5rem)] lg:min-h-[82svh]">
 
         {{-- BARRA SUPERIOR: Etiqueta deportiva y badge técnico --}}
         <div class="flex flex-wrap items-center justify-between gap-4" data-hero-reveal="0.03">
@@ -34,10 +34,10 @@
         </div>
 
         {{-- BLOQUE CENTRAL: Titular gigante + Llamada a la acción + Tarjeta flotante derecha --}}
-        <div class="hero-scroll-main my-auto grid items-end gap-10 py-10 lg:grid-cols-12">
+        <div class="hero-scroll-main my-auto grid items-end gap-10 py-[clamp(1rem,3vh,2.5rem)] lg:grid-cols-12">
             {{-- Columna izquierda: Mensaje principal --}}
             <div class="lg:col-span-8">
-                <h1 class="text-[clamp(3.2rem,8vw,6.8rem)] leading-[0.92] font-black tracking-[-0.05em] text-white uppercase italic" data-hero-reveal="0.13">
+                <h1 class="text-[clamp(2.5rem,min(8vw,8vh),6.8rem)] leading-[0.92] font-black tracking-[-0.05em] text-white uppercase italic" data-hero-reveal="0.13">
                     ¿Te crees buenísimo?<br>
                     La pista decide.
                     <span class="inline-block text-accent">Nosotros ponemos el equipo.</span>

@@ -113,6 +113,14 @@ function initializeScrollHero() {
 
         hero.classList.add('hero-scroll-active');
         const stageHeight = stage.getBoundingClientRect().height;
+
+        if (stageHeight > window.innerHeight) {
+            resetHero();
+            scheduleUpdate();
+
+            return;
+        }
+
         hero.style.setProperty('--hero-stage-height', `${stageHeight}px`);
         hero.style.setProperty('--hero-sticky-top', `${Math.min(0, window.innerHeight - stageHeight)}px`);
         scheduleUpdate();
