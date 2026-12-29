@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-page-loading>
 
 <head>
     <meta charset="utf-8">
@@ -56,11 +56,12 @@
     <meta name="msapplication-TileColor" content="#ffffff">
     <meta name="msapplication-TileImage" content="{{ asset('images/favicon/ms-icon-144x144.png') }}">
     <meta name="theme-color" content="#ffffff">
-    
+
     @livewireStyles
 </head>
 
 <body class="antialiased">
+    <x-page-loader />
     <a class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-white focus:px-6 focus:py-3" href="#contenido">Saltar al contenido</a>
     @livewire('components.navigation')
 

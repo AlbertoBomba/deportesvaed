@@ -3,7 +3,7 @@
     {{-- FONDO DEL HERO --}}
     <div class="absolute inset-0 -z-10">
         <img class="h-full w-full object-cover object-[65%_center] transition-transform duration-1000 ease-out hover:scale-105 sm:object-[58%_center]"
-            src="{{ asset('images/home/Equipamiento deportivo al atardecer.png') }}"
+            src="{{ asset('images/home/equipamiento-deportivo-atardecer.webp') }}"
             alt=""
             width="1800" height="1200" fetchpriority="high" />
         <video class="hero-scroll-video absolute inset-0 h-full w-full object-cover object-center" src="{{ asset('images/media/padel_saque_scroll.mp4') }}" muted playsinline preload="auto" aria-hidden="true"></video>

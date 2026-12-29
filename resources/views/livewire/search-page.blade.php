@@ -1,5 +1,5 @@
 <div>
-    <x-page-hero compact image="images/home/Equipamiento deportivo al atardecer.png"
+    <x-page-hero compact image="images/home/equipamiento-deportivo-atardecer.webp"
         :eyebrow="$term !== '' ? 'Encuentra lo que te mueve' : 'Equipación para tu día a día'"
         :title="$term !== '' ? 'Tu búsqueda' : 'La colección'">
         <x-slot:crumbs>

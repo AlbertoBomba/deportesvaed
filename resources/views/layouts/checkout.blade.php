@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-page-loading>
 
 <head>
     <meta charset="utf-8">
@@ -23,6 +23,7 @@
 </head>
 
 <body class="antialiased">
+    <x-page-loader />
     <a class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:bg-white focus:p-4" href="#contenido">Saltar al contenido</a>
     <header class="bg-paper">
         <div class="store-container flex min-h-20 flex-wrap items-center justify-between gap-5 py-4">

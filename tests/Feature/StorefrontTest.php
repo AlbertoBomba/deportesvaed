@@ -203,6 +203,19 @@ class StorefrontTest extends TestCase
         }
     }
 
+    #[TestWith(['/'])]
+    #[TestWith(['/search'])]
+    #[TestWith(['/aviso-legal'])]
+    #[TestWith(['/pagina-que-no-existe'])]
+    #[TestWith(['/checkout'])]
+    public function test_storefront_pages_are_covered_by_the_loader_until_they_are_ready(string $url): void
+    {
+        $this->prepareStorefront();
+        CartSession::manager()->add($this->variant());
+
+        $this->get($url)->assertSeeInOrder(['<html lang="es" data-page-loading>', '<div class="page-loader"', '<main'], false);
+    }
+
     public function test_home_highlights_personalized_sportswear_and_service_in_toledo(): void
     {
         $this->prepareStorefront();

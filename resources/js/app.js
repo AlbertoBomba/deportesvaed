@@ -16,6 +16,7 @@ function initializeScrollHero() {
     }
 
     const stage = hero.querySelector('.hero-scroll-stage');
+    const content = hero.querySelector('.hero-scroll-content');
     const video = hero.querySelector('video');
     const scrollCue = hero.querySelector('[data-hero-scroll-cue]');
     const reveals = hero.querySelectorAll('[data-hero-reveal]');
@@ -23,7 +24,8 @@ function initializeScrollHero() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = null;
     let targetTime = 0;
-    let videoReady = video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+    let videoReady = false;
+    let videoFailed = false;
 
     if (navigation) {
         navigation.classList.add('home-scroll-navigation');
@@ -31,8 +33,7 @@ function initializeScrollHero() {
 
     function resetHero() {
         hero.classList.remove('hero-scroll-active');
-        hero.style.removeProperty('--hero-stage-height');
-        hero.style.removeProperty('--hero-sticky-top');
+        content.style.removeProperty('transform');
         scrollCue.style.removeProperty('opacity');
         reveals.forEach((element) => {
             element.style.removeProperty('opacity');
@@ -77,11 +78,18 @@ function initializeScrollHero() {
 
         scrollCue.style.opacity = Math.max(0, 1 - Math.max(0, -bounds.top) / 80);
 
-        const stickyTop = Math.min(0, window.innerHeight - stageHeight);
         const distance = bounds.height - stageHeight;
-        const progress = distance > 0 ? Math.max(0, Math.min(1, (stickyTop - bounds.top) / distance)) : 0;
-        targetTime = Math.min(progress * video.duration, Math.max(0, video.duration - 0.001));
-        seekVideo();
+        const progress = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
+
+        if (videoReady) {
+            targetTime = Math.min(progress * video.duration, Math.max(0, video.duration - 0.001));
+            seekVideo();
+        }
+
+        // On short screens the content is taller than the stage, so it moves up once the buttons are visible.
+        const overflow = Math.max(0, content.offsetHeight - stageHeight);
+        const pan = Math.max(0, Math.min(1, (progress - 0.56) / 0.28));
+        content.style.transform = overflow > 0 ? `translateY(${-overflow * pan}px)` : '';
 
         const zoomStrength = window.innerWidth < 640 ? 0.1 : 0.35;
 
@@ -105,36 +113,32 @@ function initializeScrollHero() {
     function updateMotion() {
         resetHero();
 
-        if (!videoReady || reducedMotion.matches || !Number.isFinite(video.duration) || video.duration <= 0) {
+        if (videoFailed || reducedMotion.matches) {
             scheduleUpdate();
 
             return;
         }
 
         hero.classList.add('hero-scroll-active');
-        const stageHeight = stage.getBoundingClientRect().height;
-
-        if (stageHeight > window.innerHeight) {
-            resetHero();
-            scheduleUpdate();
-
-            return;
-        }
-
-        hero.style.setProperty('--hero-stage-height', `${stageHeight}px`);
-        hero.style.setProperty('--hero-sticky-top', `${Math.min(0, window.innerHeight - stageHeight)}px`);
         scheduleUpdate();
     }
 
     function handleLoadedData() {
+        if (!Number.isFinite(video.duration) || video.duration <= 0) {
+            handleVideoError();
+
+            return;
+        }
+
         videoReady = true;
-        updateMotion();
+        video.classList.add('hero-scroll-video-ready');
+        scheduleUpdate();
     }
 
     function handleVideoError() {
         videoReady = false;
-        resetHero();
-        scheduleUpdate();
+        videoFailed = true;
+        updateMotion();
         console.error('No se pudo cargar el vídeo del hero.', video.error);
     }
 
@@ -158,6 +162,7 @@ function initializeScrollHero() {
         }
 
         resetHero();
+        video.classList.remove('hero-scroll-video-ready');
 
         if (navigation) {
             navigation.classList.remove('home-scroll-navigation');
@@ -174,14 +179,44 @@ function initializeScrollHero() {
         handleVideoError();
     } else {
         updateMotion();
+
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            handleLoadedData();
+        }
     }
 }
 
-document.addEventListener('livewire:navigating', () => cleanupHero());
-document.addEventListener('livewire:navigated', initializeScrollHero);
+function showPage() {
+    initializeScrollHero();
+    document.documentElement.removeAttribute('data-page-loading');
+}
+
+document.addEventListener('livewire:navigate', (event) => {
+    if (!event.detail.cached) {
+        document.documentElement.setAttribute('data-page-loading', 'navigating');
+    }
+});
+document.addEventListener('livewire:navigating', (event) => {
+    cleanupHero();
+    // Livewire caches the outgoing HTML for the back button, so it must not keep the loading state.
+    document.documentElement.removeAttribute('data-page-loading');
+    event.detail.onSwap(showPage);
+});
+document.addEventListener('livewire:navigated', showPage);
+document.addEventListener('submit', (event) => {
+    // Livewire forms are prevented; only native submissions leave the page.
+    if (!event.defaultPrevented) {
+        document.documentElement.setAttribute('data-page-loading', 'navigating');
+    }
+});
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        showPage();
+    }
+});
 
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeScrollHero, { once: true });
+    document.addEventListener('DOMContentLoaded', showPage, { once: true });
 } else {
-    initializeScrollHero();
+    showPage();
 }

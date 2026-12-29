@@ -7,7 +7,7 @@
     'description' => 'La página que buscas no existe o ha cambiado de dirección.',
     'robots' => 'noindex, nofollow',
 ])
-<x-page-hero eyebrow="Error 404" title="Balón fuera" image="images/home/Equipamiento deportivo al atardecer.png">
+<x-page-hero eyebrow="Error 404" title="Balón fuera" image="images/home/equipamiento-deportivo-atardecer.webp">
     <x-slot:description>
         <p>No encontramos la página que buscas. Puede que el enlace esté roto o que el producto ya no esté disponible.</p>
         <div class="flex flex-wrap gap-3 pt-3">

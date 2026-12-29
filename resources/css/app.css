@@ -58,16 +58,19 @@
 
     .hero-scroll-video {
         opacity: 0;
+        transition: opacity 0.4s;
     }
 
     .hero-scroll-active {
-        min-height: calc(400vh + var(--hero-stage-height, 100vh));
-        min-height: calc(400svh + var(--hero-stage-height, 100svh));
+        min-height: 500vh;
+        min-height: 500svh;
     }
 
     .hero-scroll-active .hero-scroll-stage {
         position: sticky;
-        top: var(--hero-sticky-top, 0px);
+        top: 0;
+        height: 100vh;
+        height: 100svh;
     }
 
     .hero-scroll-active .hero-scroll-content {
@@ -91,7 +94,7 @@
         pointer-events: auto !important;
     }
 
-    .hero-scroll-active .hero-scroll-video {
+    .hero-scroll-active .hero-scroll-video-ready {
         opacity: 1;
     }
 
