@@ -15,6 +15,7 @@ use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Support\Extending\ResourceExtension;
+use Lunar\Models\Language;
 use Lunar\Models\Product;
 use Lunar\Models\ProductType;
 use Lunar\Models\ProductVariant;
@@ -24,6 +25,11 @@ class JimSportsProductsExtension extends ResourceExtension
 {
     public function extendTable(Table $table): Table
     {
+        $table->getColumn('attribute_data.name')->searchable([
+            'attribute_data.name.value',
+            ...Language::query()->pluck('code')->map(fn (string $code): string => 'attribute_data.name.value.'.$code)->all(),
+        ])->forceSearchCaseInsensitive();
+
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->withExists([
                 'variants as jim_sports_supplier' => fn (Builder $variants): Builder => $variants->whereIn(
