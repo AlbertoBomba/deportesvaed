@@ -150,6 +150,18 @@ class StorefrontTest extends TestCase
         $this->get(route('product.view', $private->defaultUrl->slug))->assertNotFound();
     }
 
+    public function test_product_structured_data_reflects_out_of_stock_variants(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 0, 'purchasable' => 'in_stock']);
+
+        $this->get(route('product.view', $variant->product->defaultUrl->slug))
+            ->assertOk()
+            ->assertSee('https://schema.org/OutOfStock')
+            ->assertDontSee('https://schema.org/InStock');
+    }
+
     public function test_search_finds_translated_names_and_skus_without_a_search_service(): void
     {
         $this->prepareStorefront();

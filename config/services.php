@@ -41,6 +41,12 @@ return [
         'test_mode' => env('STRIPE_TEST_MODE', true),
     ],
 
+    'jim_sports' => [
+        'key' => env('JIM_SPORTS_API_KEY'),
+        'auto_import' => env('JIM_SPORTS_AUTO_IMPORT', false),
+        'product_type' => env('JIM_SPORTS_PRODUCT_TYPE'),
+    ],
+
     'quote_alert_email' => env('QUOTE_ALERT_EMAIL'),
 
     'shared_payment_alert_email' => env('SHARED_PAYMENT_ALERT_EMAIL', 'gestion@vaed.es'),

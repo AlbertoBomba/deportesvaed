@@ -74,6 +74,73 @@ reinicia los procesos de larga duración. Revisa los textos legales antes de pub
 - El starter original es una demostracion. Antes de publicar, revisa metodos de
   envio, impuestos, pago, correos transaccionales y textos legales de tu tienda.
 
+### Productos de Jim Sports
+
+Configura `JIM_SPORTS_API_KEY` en el entorno privado y ejecuta las migraciones
+pendientes. No guardes la clave en el repositorio. La clave facilitada para pruebas
+da acceso a datos de prueba; confirma con Jim Sports qué datos devuelve la clave
+real antes de publicar productos. La API usa el mismo servicio, no un servidor
+de pruebas separado.
+
+En **Catálogo > Productos > Importar de Jim Sports**, selecciona una categoría
+del proveedor, una página de hasta cinco resultados, un producto y su tipo en la
+tienda. Solo se importa el producto elegido. Se crea como borrador con sus
+variantes, marca, imágenes y stock; asigna sus colecciones y configura el precio
+de venta de cada variante en Lunar antes de publicarlo. El coste suministrado se
+guarda cuando existe; un precio de variante vacío no se sustituye por uno supuesto.
+El coste se importa una sola vez: revísalo con el proveedor cuando cambie.
+El panel exige precios positivos para todas las variantes y comprueba la
+disponibilidad en Jim Sports al publicar.
+La columna **Proveedor sincronizado** identifica los productos vinculados.
+
+Para importar automáticamente el catálogo, configura en el entorno privado
+`JIM_SPORTS_AUTO_IMPORT=true` y `JIM_SPORTS_PRODUCT_TYPE` con el nombre exacto de
+un tipo de producto existente. El scheduler descubre productos y procesa hasta
+cinco por ejecución, una vez por minuto y sin solaparse. La primera carga puede
+tardar muchas horas. Las conversiones de imagen de la importación automática se
+procesan en el propio lote, sin necesitar un trabajador de colas. Los productos vendibles se crean como borradores sin precio
+de venta; los que tengan `web:false` se omiten y se revisan de nuevo al día
+siguiente. No se eliminan productos locales. Un producto ya vinculado no se duplica.
+
+Al finalizar la primera revisión se envía un resumen; después se avisa de cada
+nuevo producto importado. Los avisos aparecen en la campana de los administradores
+y se envían a `ORDER_NOTIFICATION_EMAIL`. Los avisos fallidos quedan pendientes de
+reintento y los errores se registran; supervisa el correo y los registros. Un
+fallo de entrega de correo puede causar un reenvío duplicado si ocurre después
+de que el proveedor de correo lo haya aceptado. Consulta el avance con
+`php artisan jim-sports:catalog-status`.
+
+El catálogo queda asociado a la clave utilizada para la primera carga. Si se
+cambia la clave, la importación automática se detiene para evitar mezclar datos;
+la transición de prueba a producción requiere una limpieza y preparación
+supervisadas. Cambiar la clave no elimina productos existentes.
+La sincronización de stock bloquea las variantes vinculadas si detecta una clave
+distinta, para impedir que los datos de otro catálogo activen su venta.
+
+El scheduler ejecuta `jim-sports:sync-stock` cada 15 minutos. Solo modifica las
+variantes vinculadas a Jim Sports, nunca los productos independientes de otros
+proveedores ni sus precios. Consulta el listado de productos, el stock y el estado
+`web` y las variantes de cada producto publicado. Los borradores reciben el stock
+del listado general y se comprueban individualmente antes de publicarse. Un
+producto publicado retirado o con `web:false` pasa a borrador; si vuelve a estar
+disponible, revisa y publica el borrador manualmente. Las variantes retiradas de
+productos publicados se quedan sin stock. Las nuevas variantes, descripciones e
+imágenes no se actualizan automáticamente.
+
+La API limita todas las peticiones de una misma IP a 60 por minuto. La aplicación
+coordina sus propias consultas con un margen, pero otras aplicaciones en la misma
+IP también consumen el cupo. Si hay muchos productos publicados, revisarlos puede
+tardar más de 15 minutos; el intervalo no garantiza una comprobación completa
+cada 15 minutos.
+
+Si la API falla o devuelve datos inválidos, las variantes vinculadas quedan sin
+stock hasta una sincronización correcta. Supervisa los errores del scheduler y
+mantén activo el cron: si el scheduler deja de ejecutarse, el stock puede quedar
+desactualizado. La sincronización no reserva existencias en Jim Sports y no evita
+la sobreventa entre actualizaciones o pedidos; confirma la disponibilidad con el
+proveedor. Los pedidos a Jim Sports deben tramitarse por separado. Comprueba con
+el proveedor las condiciones de uso de imágenes y precios antes de publicar.
+
 ### Personalización de prendas
 
 Tras desplegar el código, instala los atributos de Lunar en la base de datos

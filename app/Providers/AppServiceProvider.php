@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Observers\OrderConfirmationObserver;
 use App\Support\DesignQuoteResource;
+use App\Support\JimSportsProductsExtension;
+use App\Support\JimSportsProductStatusExtension;
 use App\Support\OrderPersonalizationExtension;
 use App\Support\OrderStatusEmails;
 use App\Support\ProductVariantsExtension;
@@ -14,6 +16,9 @@ use Illuminate\Database\Eloquent\Collection;
 // 1. AÑADE ESTA LÍNEA:
 use Illuminate\Support\ServiceProvider;
 use Lunar\Admin\Filament\Resources\OrderResource\Pages\Components\OrderItemsTable;
+use Lunar\Admin\Filament\Resources\ProductResource;
+use Lunar\Admin\Filament\Resources\ProductResource\Pages\EditProduct;
+use Lunar\Admin\Filament\Resources\ProductResource\Pages\ListProducts;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductPricing;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ManageProductVariants;
 use Lunar\Admin\Filament\Resources\ProductVariantResource\Pages\ManageVariantPricing;
@@ -36,10 +41,13 @@ class AppServiceProvider extends ServiceProvider
         LunarPanel::extensions([
             OrderItemsTable::class => OrderPersonalizationExtension::class,
             ManageProductVariants::class => ProductVariantsExtension::class,
+            ListProducts::class => JimSportsProductsExtension::class,
+            EditProduct::class => JimSportsProductStatusExtension::class,
+            ProductResource::class => JimSportsProductsExtension::class,
             ManageProductPricing::class => VariantProfitExtension::class,
             ManageVariantPricing::class => VariantProfitExtension::class,
         ])
-            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make())->resources([DesignQuoteResource::class]))->register();
+            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make())->resources([DesignQuoteResource::class])->databaseNotifications())->register();
     }
 
     /**

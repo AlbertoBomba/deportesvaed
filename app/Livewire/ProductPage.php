@@ -142,7 +142,9 @@ class ProductPage extends Component
                 'url' => route('product.view', $this->product->defaultUrl->slug),
                 'priceCurrency' => $price->currency->code,
                 'price' => number_format($price->price->value / $price->currency->factor, 2, '.', ''),
-                'availability' => 'https://schema.org/InStock',
+                'availability' => $this->variant->canBeFulfilledAtQuantity(1)
+                    ? 'https://schema.org/InStock'
+                    : 'https://schema.org/OutOfStock',
                 'itemCondition' => 'https://schema.org/NewCondition',
             ];
         }
