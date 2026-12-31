@@ -87,6 +87,7 @@ class CategoryLandingPage extends Component
         return view('livewire.category-landing-page', [
             'content' => $content,
             'collection' => $collection,
+            'faqs' => config('category_faqs.'.$this->category, []),
             ...$this->productListingData(StorefrontCatalog::products()
                 ->whereHas('collections', fn (Builder $query) => $query->whereKey($collection?->id))),
         ])->layout('layouts.storefront', [

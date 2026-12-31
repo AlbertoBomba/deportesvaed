@@ -375,6 +375,81 @@ class StorefrontTest extends TestCase
         $this->get(route('category.view', 'desconocida'))->assertNotFound();
     }
 
+    #[TestWith(['futbol'])]
+    #[TestWith(['padel'])]
+    #[TestWith(['atletismo'])]
+    #[TestWith(['baloncesto'])]
+    #[TestWith(['balonmano'])]
+    #[TestWith(['running'])]
+    #[TestWith(['voleibol'])]
+    #[TestWith(['personalizacion'])]
+    public function test_category_pages_render_the_application_faq_configuration(string $category): void
+    {
+        $this->prepareStorefront();
+
+        $this->withoutExceptionHandling()->get(route('category.view', $category))
+            ->assertOk();
+    }
+
+    public function test_category_pages_show_only_their_own_faqs_after_the_products(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
+        $collection->products()->attach($this->variant('Camiseta del club')->product);
+        config([
+            'category_faqs.futbol' => [
+                ['question' => '¿Cómo encuentro mi equipación de fútbol?', 'answer' => 'Puedes filtrar por talla y color.'],
+                ['question' => '¿Dónde veo el precio?', 'answer' => 'En la ficha de cada producto.'],
+            ],
+            'category_faqs.padel' => [
+                ['question' => '¿Qué equipación de pádel hay?', 'answer' => 'Consulta los productos de esta categoría.'],
+            ],
+        ]);
+
+        $response = $this->get(route('category.view', 'futbol'))->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $this->assertSame(2, $xpath->query('//*[@aria-labelledby="category-faqs-title"]//details/summary')->length);
+        $response->assertSeeInOrder([
+            'Camiseta del club',
+            'Preguntas frecuentes sobre Fútbol',
+            '¿Cómo encuentro mi equipación de fútbol?',
+            'Puedes filtrar por talla y color.',
+            '¿Dónde veo el precio?',
+            'En la ficha de cada producto.',
+        ])->assertDontSee('¿Qué equipación de pádel hay?');
+
+        $this->get(route('category.view', 'padel'))->assertOk()
+            ->assertSee('¿Qué equipación de pádel hay?')
+            ->assertSee('Consulta los productos de esta categoría.')
+            ->assertDontSee('¿Cómo encuentro mi equipación de fútbol?');
+    }
+
+    public function test_category_pages_hide_the_faq_section_when_no_questions_are_configured(): void
+    {
+        $this->prepareStorefront();
+        config(['category_faqs.futbol' => []]);
+
+        $this->get(route('category.view', 'futbol'))->assertOk()
+            ->assertDontSee('id="category-faqs-title"', false);
+    }
+
+    public function test_category_faq_questions_and_answers_are_escaped(): void
+    {
+        $this->prepareStorefront();
+        config(['category_faqs.futbol' => [[
+            'question' => '<script>alert("question")</script>',
+            'answer' => '<img src=x onerror=alert("answer")>',
+        ]]]);
+
+        $this->get(route('category.view', 'futbol'))->assertOk()
+            ->assertSee('<script>alert("question")</script>')
+            ->assertSee('<img src=x onerror=alert("answer")>')
+            ->assertDontSee('<script>alert("question")</script>', false)
+            ->assertDontSee('<img src=x onerror=alert("answer")>', false);
+    }
+
     #[TestWith([CategoryLandingPage::class])]
     #[TestWith([SearchPage::class])]
     public function test_product_listings_filter_by_brand_and_price_and_sort_products(string $componentClass): void
