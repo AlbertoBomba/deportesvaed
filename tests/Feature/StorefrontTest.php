@@ -165,9 +165,10 @@ class StorefrontTest extends TestCase
     public function test_search_finds_translated_names_and_skus_without_a_search_service(): void
     {
         $this->prepareStorefront();
+        Language::factory()->create(['code' => 'es', 'default' => false]);
         $variant = $this->variant('Running shoes');
         $variant->product->update(['attribute_data' => [
-            'name' => new TranslatedText(['en' => 'Running shoes', 'es' => 'Zapatillas']),
+            'name' => new TranslatedText(['en' => 'Running shoes', 'es' => 'Zapatillas de fútbol']),
         ]]);
         $variant->update(['sku' => 'SPORT-123']);
         $this->variant('Tennis racket');
@@ -177,8 +178,62 @@ class StorefrontTest extends TestCase
             ->assertOk()->assertSee('Running shoes')->assertDontSee('Tennis racket')
             ->assertDontSee('Draft running shoes');
         $this->get('/search?term=SPORT-123')->assertOk()->assertSee('Running shoes');
-        $this->get('/search?term=Zapatillas')->assertOk()->assertSee('Running shoes');
+        $this->get(route('search.view', ['term' => 'Zapatillas de fútbol']))
+            ->assertOk()->assertSee('Running shoes')->assertDontSee('Tennis racket');
         $this->get('/search?term=missing')->assertOk()->assertSee('No hemos encontrado productos.');
+    }
+
+    public function test_search_finds_names_and_skus_with_case_sensitive_database_comparisons(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant('BALON SOFTEE HAND');
+        $variant->update(['sku' => 'SPECIAL-123']);
+        $this->variant('Tennis racket');
+
+        DB::statement('PRAGMA case_sensitive_like = ON');
+        try {
+            foreach (['hand', 'special-123'] as $term) {
+                $this->get(route('search.view', ['term' => $term]))
+                    ->assertOk()->assertSee('BALON SOFTEE HAND')->assertDontSee('Tennis racket');
+            }
+        } finally {
+            DB::statement('PRAGMA case_sensitive_like = OFF');
+        }
+    }
+
+    #[TestWith(['futbol'])]
+    #[TestWith(['Fútbol'])]
+    #[TestWith(['football'])]
+    public function test_search_finds_category_products_without_duplicates_or_unavailable_products(string $term): void
+    {
+        $this->prepareStorefront();
+        Language::factory()->create(['code' => 'es', 'default' => false]);
+        $category = Collection::factory()->create(['attribute_data' => [
+            'name' => new TranslatedText(['en' => 'Football', 'es' => 'Fútbol']),
+        ]]);
+        $category->defaultUrl->update(['slug' => 'futbol']);
+        $otherCategory = Collection::factory()->create(['attribute_data' => [
+            'name' => new Text('Football / Fútbol / futbol'),
+        ]]);
+        $first = $this->variant('Match shirt')->product;
+        $second = $this->variant('Training shorts')->product;
+        $draft = $this->variant('Draft shirt')->product;
+        $draft->update(['status' => 'draft']);
+        $hidden = $this->variant('Hidden shirt')->product;
+        $hidden->channels()->updateExistingPivot(Channel::getDefault()->id, ['enabled' => false]);
+        $private = $this->variant('Private shirt')->product;
+        $private->customerGroups()->updateExistingPivot(CustomerGroup::getDefault()->id, [
+            'enabled' => false, 'visible' => false,
+        ]);
+        $category->products()->attach([$first->id, $second->id, $draft->id, $hidden->id, $private->id]);
+        $otherCategory->products()->attach($first);
+        $this->variant('Tennis racket');
+
+        $this->get(route('search.view', ['term' => $term]))
+            ->assertOk()->assertSee('2 productos')
+            ->assertSee('Match shirt')->assertSee('Training shorts')
+            ->assertDontSee('Tennis racket')->assertDontSee('Draft shirt')
+            ->assertDontSee('Hidden shirt')->assertDontSee('Private shirt');
     }
 
     public function test_collection_lists_only_available_products_and_hides_unavailable_collections(): void

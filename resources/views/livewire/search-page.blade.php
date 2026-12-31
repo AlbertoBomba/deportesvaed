@@ -10,7 +10,7 @@
         @endif
         <form action="{{ route('search.view') }}" class="relative" role="search">
             <label for="catalog-search" class="sr-only">Buscar en el catálogo</label>
-            <input id="catalog-search" type="search" name="term" value="{{ $term }}" maxlength="200" placeholder="Busca por producto o referencia" class="h-15 w-full rounded-full border-2 border-transparent bg-white pr-16 pl-6 text-base text-ink focus:border-accent" />
+            <input id="catalog-search" type="search" name="term" value="{{ $term }}" maxlength="200" placeholder="Busca por producto, categoría o referencia" class="h-15 w-full rounded-full border-2 border-transparent bg-white pr-16 pl-6 text-base text-ink focus:border-accent" />
             <button type="submit" class="absolute top-2 right-2 flex size-11 items-center justify-center rounded-full bg-accent text-white hover:bg-ink" aria-label="Buscar productos"><x-store-icon name="search" /></button>
         </form>
     </x-page-hero>
@@ -21,7 +21,7 @@
             @forelse ($results as $result)
                 <x-product-card :product="$result" />
             @empty
-                <div class="empty-state"><x-store-icon name="search" class="size-12 text-accent" /><h2 class="panel-title text-ink">No hemos encontrado productos.</h2><p class="max-w-sm text-sm leading-6">Prueba con otro nombre o referencia. Tu próxima equipación puede estar a una búsqueda de distancia.</p>@if ($term !== '')<a class="button-primary" href="{{ route('search.view') }}" wire:navigate>Ver toda la colección <x-store-icon /></a>@endif</div>
+                <div class="empty-state"><x-store-icon name="search" class="size-12 text-accent" /><h2 class="panel-title text-ink">No hemos encontrado productos.</h2><p class="max-w-sm text-sm leading-6">Prueba con otro nombre, categoría o referencia. Tu próxima equipación puede estar a una búsqueda de distancia.</p>@if ($term !== '')<a class="button-primary" href="{{ route('search.view') }}" wire:navigate>Ver toda la colección <x-store-icon /></a>@endif</div>
             @endforelse
         </div>
         @if ($results->hasPages())
