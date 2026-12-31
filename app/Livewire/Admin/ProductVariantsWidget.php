@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Events\ProductVariantOptionsUpdated;
 use Lunar\Admin\Filament\Resources\ProductResource\Widgets\ProductOptionsWidget;
+use Lunar\Models\Currency;
 use RuntimeException;
 use Throwable;
 
@@ -63,6 +64,7 @@ class ProductVariantsWidget extends ProductOptionsWidget
                 $level = DB::transactionLevel();
 
                 try {
+                    $this->ensureVariantsHaveBasePrices();
                     $saveVariants();
                 } catch (Throwable $exception) {
                     if (DB::transactionLevel() > $level) {
@@ -91,5 +93,32 @@ class ProductVariantsWidget extends ProductOptionsWidget
 
                 DB::afterCommit(fn () => ProductVariantOptionsUpdated::dispatch($this->record));
             });
+    }
+
+    private function ensureVariantsHaveBasePrices(): void
+    {
+        $variantsWithoutPrices = $this->record->variants()
+            ->whereDoesntHave('basePrices')
+            ->get();
+
+        if ($variantsWithoutPrices->isEmpty()) {
+            return;
+        }
+
+        $currency = Currency::getDefault();
+
+        if ($currency === null) {
+            throw new RuntimeException('No hay una moneda predeterminada configurada para crear el precio de venta.');
+        }
+
+        foreach ($variantsWithoutPrices as $variant) {
+            $variant->prices()->create([
+                'currency_id' => $currency->id,
+                'price' => 0,
+                'compare_price' => 0,
+                'min_quantity' => 1,
+                'customer_group_id' => null,
+            ]);
+        }
     }
 }

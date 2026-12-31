@@ -923,6 +923,33 @@ class StorefrontTest extends TestCase
             ->assertSet('variants.0.purchase_cost', '60.00')->assertSee('40,00 %');
     }
 
+    public function test_variant_table_creates_a_sale_price_when_an_imported_variant_has_none(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->basePrices()->delete();
+        $option = ProductOption::factory()->create(['name' => ['en' => 'Talla']]);
+        $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'name' => ['en' => 'Única']]);
+        $variant->product->productOptions()->attach($option, ['position' => 1]);
+        $variant->values()->attach($value);
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
+            ->set('variants.0.price', '19.99')
+            ->set('variants.0.purchase_cost', '10.00')
+            ->callAction('saveVariants')->assertHasNoErrors();
+
+        $this->assertDatabaseHas('lunar_prices', [
+            'priceable_type' => $variant->getMorphClass(),
+            'priceable_id' => $variant->id,
+            'currency_id' => Currency::getDefault()->id,
+            'price' => 1999,
+            'min_quantity' => 1,
+        ]);
+        $this->assertDatabaseHas('variant_purchase_costs', ['variant_id' => $variant->id, 'cost' => 1000]);
+    }
+
     public function test_variant_table_saves_purchase_cost_for_new_sizes(): void
     {
         $this->prepareStorefront();
@@ -1000,7 +1027,8 @@ class StorefrontTest extends TestCase
 
         $widget = Livewire::test(ProductVariantsWidget::class, ['record' => $variant->product])
             ->set('variants.0.sku', 'changed')
-            ->set('variants.0.purchase_cost', '60.00');
+            ->set('variants.0.purchase_cost', '60.00')
+            ->set('variants.0.values', ['Talla' => 'No existe']);
         $variant->basePrices()->delete();
         $transactionLevel = DB::transactionLevel();
         $failure = null;
@@ -1013,6 +1041,11 @@ class StorefrontTest extends TestCase
         $this->assertInstanceOf(\ErrorException::class, $failure);
         $this->assertSame($transactionLevel, DB::transactionLevel());
         $this->assertNotSame('changed', $variant->fresh()->sku);
+        $this->assertDatabaseMissing('lunar_prices', [
+            'priceable_type' => $variant->getMorphClass(),
+            'priceable_id' => $variant->id,
+            'min_quantity' => 1,
+        ]);
         $this->assertDatabaseMissing('variant_purchase_costs', ['variant_id' => $variant->id]);
     }
 
