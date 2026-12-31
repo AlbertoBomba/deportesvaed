@@ -244,6 +244,13 @@ class DesignQuoteResource extends BaseResource
                     app(DesignQuotes::class)->issue($record, $data);
                     Notification::make()->success()->title('Presupuesto guardado; correo pendiente de envío')->send();
                 }),
+            Action::make('renewQuote')->label('Renovar enlace (7 días)')->requiresConfirmation()
+                ->modalDescription('Se invalidará el enlace anterior y se enviará uno nuevo con 7 días para aceptar este presupuesto.')
+                ->visible(fn (DesignQuote $record): bool => $record->offerHasExpired())
+                ->action(function (DesignQuote $record): void {
+                    app(DesignQuotes::class)->renew($record);
+                    Notification::make()->success()->title('Enlace renovado; correo pendiente de envío')->send();
+                }),
             Action::make('resendQuote')->label('Reenviar correo')->requiresConfirmation()
                 ->visible(fn (DesignQuote $record): bool => $record->status !== 'draft')
                 ->action(function (DesignQuote $record): void {

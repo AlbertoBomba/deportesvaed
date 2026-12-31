@@ -45,6 +45,7 @@ Route::fallback(fn () => abort(404));
 
 Route::prefix('presupuestos')->name('design-quotes.')->middleware('throttle:60,1')->group(function (): void {
     Route::get('/{quotation:token}', [DesignQuoteController::class, 'show'])->name('show');
+    Route::get('/{quotation:token}/pdf', [DesignQuoteController::class, 'pdf'])->name('pdf');
     Route::get('/{quotation}/estado-pagos', [DesignQuoteController::class, 'paymentStatus'])
         ->middleware('signed')->name('payment-status');
     Route::post('/{quotation}/pagos/{share}', [DesignQuoteController::class, 'payShare'])

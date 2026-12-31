@@ -6,6 +6,7 @@ use Database\Factories\DesignQuoteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Lunar\Models\Order;
 use Lunar\Models\Product;
@@ -69,6 +70,18 @@ class DesignQuote extends Model
     public function customerUrl(): string
     {
         return route('design-quotes.show', ['quotation' => $this->token]);
+    }
+
+    public function acceptanceDeadline(): ?Carbon
+    {
+        return $this->offered_at?->copy()->addDays(7);
+    }
+
+    public function offerHasExpired(): bool
+    {
+        $deadline = $this->acceptanceDeadline();
+
+        return $this->status === 'quoted' && (! $deadline || $deadline->lte(now()));
     }
 
     public function formattedTotal(): string

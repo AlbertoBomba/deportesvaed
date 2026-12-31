@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
 use App\Mail\OrderStatusMail;
+use App\Mail\QuoteAcceptedMail;
 use App\Mail\QuotePaymentReviewMail;
 use App\Mail\QuoteRequestAdminMail;
 use App\Mail\SharedQuoteUpdateMail;
@@ -47,6 +48,11 @@ class OrderConfirmationEmails
     public function recordQuotePayment(DesignQuote $quote): void
     {
         $this->recordQuote($quote, 'quote-payment');
+    }
+
+    public function recordQuoteAcceptance(DesignQuote $quote): void
+    {
+        $this->recordQuote($quote, 'quote-accepted');
     }
 
     public function recordQuoteUpdate(DesignQuote $quote): void
@@ -203,6 +209,10 @@ class OrderConfirmationEmails
                 }
                 app(QuoteMailDelivery::class)->ensureConfigured();
                 Mail::to($recipient)->send(new QuoteRequestAdminMail($quote));
+            } elseif ($email->type === 'quote-accepted') {
+                $quote = DesignQuote::query()->findOrFail($email->design_quote_id);
+                app(QuoteMailDelivery::class)->ensureConfigured();
+                Mail::to($quote->email)->send(new QuoteAcceptedMail($quote));
             } elseif ($email->type === 'quote-request') {
                 $quote = DesignQuote::query()->lockForUpdate()->findOrFail($email->design_quote_id);
                 if (! in_array($quote->status, ['requested', 'reviewing'], true) || $quote->emailed_at !== null) {

@@ -4,11 +4,13 @@
 ])
 @php
     $order = $quote->order;
+    $offerExpired = $quote->offerHasExpired();
     $awaitsTransfer = $order?->status === 'payment-offline';
     $hasPrice = in_array($quote->status, ['quoted', 'accepted', 'collecting', 'payment_review'], true);
     $euros = fn (int $cents): string => number_format($cents / 100, 2, ',', '.').' €';
     $headline = match (true) {
         in_array($quote->status, ['requested', 'reviewing'], true) => 'Calentando motores',
+        $offerExpired => 'El plazo del presupuesto ha terminado',
         $quote->status === 'quoted' => 'Tu equipo, listo para jugar',
         $quote->status === 'collecting' && $quote->payment_method === 'shared' => 'Cada uno pone su parte',
         $quote->status === 'collecting' => 'Solo falta el pago',
@@ -36,7 +38,9 @@
             <p class="eyebrow text-white/75">{{ $order && $order->total->value !== $quote->total_amount ? 'Total del presupuesto original' : 'Total del equipo' }}</p>
             <p class="mt-2 text-5xl font-black tracking-tight tabular-nums sm:text-6xl">{{ $quote->formattedTotal() }}</p>
             <p class="mt-2 text-sm text-white/80">IVA y envío incluidos. Sin recargos.</p>
-            @if ($quote->status === 'quoted')
+            <a href="{{ route('design-quotes.pdf', ['quotation' => $quote->token]) }}" class="button-secondary mt-4 w-full border-white/40 hover:bg-white hover:text-ink">Descargar presupuesto en PDF</a>
+            @if ($quote->status === 'quoted' && ! $offerExpired)
+                <p class="mt-3 text-sm text-white/80">Tienes 7 días para aceptarlo: hasta el {{ $quote->acceptanceDeadline()->timezone('Europe/Madrid')->format('d/m/Y H:i') }} (hora peninsular).</p>
                 <a href="#aceptar" class="button-primary mt-5 w-full hover:bg-white hover:text-ink">Aceptar y pagar <x-store-icon /></a>
             @endif
         </div>
@@ -59,7 +63,7 @@
             <section class="overflow-hidden rounded-2xl border border-ink/10 bg-white">
                 <div class="panel-header">
                     <h2 id="quote-lineup" class="text-lg font-black whitespace-nowrap uppercase italic">La equipación</h2>
-                    <span class="rounded-full bg-white/15 px-3 py-1 text-right text-[11px] leading-tight font-bold">{{ \App\Models\DesignQuote::STATUSES[$quote->status] }}</span>
+                    <span class="rounded-full bg-white/15 px-3 py-1 text-right text-[11px] leading-tight font-bold">{{ $offerExpired ? 'Plazo vencido' : \App\Models\DesignQuote::STATUSES[$quote->status] }}</span>
                 </div>
 
                 @if ($quote->images)
@@ -194,7 +198,15 @@
                 </section>
             @endif
 
-            @if ($quote->status === 'quoted')
+            @if ($offerExpired)
+                <section class="space-y-4 rounded-2xl border border-ink/10 bg-white p-6 sm:p-8">
+                    <h2 class="panel-title">Este presupuesto ya no se puede aceptar</h2>
+                    <p class="text-sm text-muted">El plazo para confirmar un presupuesto es de 7 días desde su envío. Contacta con VAED e indica el presupuesto #{{ $quote->id }} para solicitar un nuevo enlace.</p>
+                    <a href="{{ route('contact.view') }}" class="button-primary">Solicitar un nuevo enlace</a>
+                </section>
+            @endif
+
+            @if ($quote->status === 'quoted' && ! $offerExpired)
                 <form id="aceptar" method="POST" action="{{ route('design-quotes.accept', ['quotation' => $quote->token]) }}" class="scroll-mt-[var(--store-sticky-offset)] space-y-6"
                     x-data="{
                         paymentMethod: @js(old('payment_method', 'bank-transfer')),
@@ -242,21 +254,13 @@
                                 ['line_one', 'Dirección', 'address-line1', 'sm:col-span-4', true],
                                 ['line_two', 'Piso (opcional)', 'address-line2', 'sm:col-span-2', false],
                                 ['postcode', 'Código postal', 'postal-code', 'sm:col-span-2', true],
-                                ['city', 'Población', 'address-level2', 'sm:col-span-2', true],
-                                ['country_id', 'País', 'country', 'sm:col-span-2', true],
+                                ['city', 'Población', 'address-level2', 'sm:col-span-4', true],
                                 ['company_name', 'Club o empresa (opcional)', 'organization', 'sm:col-span-3', false],
                                 ['tax_identifier', 'NIF/CIF (opcional)', 'off', 'sm:col-span-3', false],
                             ] as [$name, $label, $autocomplete, $span, $required])
                                 <div class="{{ $span }}">
                                     <label for="{{ $name }}" class="block text-sm font-bold">{{ $label }}</label>
-                                    @if ($name === 'country_id')
-                                        <select id="country_id" name="country_id" required class="field mt-1.5">
-                                            <option value="">Selecciona un país</option>
-                                            @foreach ($countries as $country)
-                                                <option value="{{ $country->id }}" @selected((string) old('country_id', $defaults['country_id']) === (string) $country->id)>{{ $country->name }}</option>
-                                            @endforeach
-                                        </select>
-                                    @elseif ($name === 'email')
+                                    @if ($name === 'email')
                                         <input id="email" type="email" value="{{ $quote->email }}" readonly aria-describedby="email-help" class="field mt-1.5 bg-paper" />
                                         <p id="email-help" class="mt-1 text-xs text-muted">Aquí recibirás la confirmación. Para cambiarlo, contacta con la tienda.</p>
                                     @else
@@ -268,6 +272,7 @@
                                 </div>
                             @endforeach
                         </div>
+                        <p class="mt-4 text-sm text-muted">Envíos únicamente a España.</p>
                     </section>
 
                     <section class="rounded-2xl border border-ink/10 bg-white p-6 sm:p-8">

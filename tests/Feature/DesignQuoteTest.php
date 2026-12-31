@@ -291,13 +291,52 @@ class DesignQuoteTest extends TestCase
             'name' => 'José Alberto Martín Bomba', 'phone' => '611222333',
         ]);
 
-        $html = $this->get($quote->customerUrl())->assertOk()->getContent();
+        $html = $this->get($quote->customerUrl())->assertOk()
+            ->assertDontSee('name="country_id"', false)
+            ->assertSee('Envíos únicamente a España.')
+            ->getContent();
 
         $this->assertMatchesRegularExpression('/name="first_name"[^>]*value="José Alberto"/', $html);
         $this->assertMatchesRegularExpression('/name="last_name"[^>]*value="Martín Bomba"/', $html);
         $this->assertMatchesRegularExpression('/id="email"[^>]*value="ana@example.test"/', $html);
         $this->assertMatchesRegularExpression('/name="contact_phone"[^>]*value="611222333"/', $html);
-        $this->assertMatchesRegularExpression('/<option value="'.Country::query()->sole()->id.'"\s+selected/', $html);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_quote_acceptance_sets_spain_without_trusting_a_submitted_country(bool $foreignCountry): void
+    {
+        $quote = $this->quote($this->prepareProduct(), [
+            'status' => 'quoted', 'total_amount' => 12100, 'vat_basis_points' => 2100, 'revision' => 1,
+        ]);
+        $spain = Country::query()->sole();
+        $address = $this->address();
+        unset($address['country_id']);
+        if ($foreignCountry) {
+            $address['country_id'] = Country::factory()->create(['name' => 'France', 'iso2' => 'FR', 'iso3' => 'FRA'])->id;
+        }
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), $address)
+            ->assertSessionHasNoErrors()->assertRedirect($quote->customerUrl());
+
+        $order = Order::query()->sole();
+        $this->assertSame($spain->id, $order->shippingAddress->country_id);
+        $this->assertSame($spain->id, $order->billingAddress->country_id);
+        $this->assertSame($spain->id, $quote->fresh()->payment_address['country_id']);
+    }
+
+    public function test_quote_acceptance_cannot_create_an_order_without_a_configured_spanish_country(): void
+    {
+        $quote = $this->quote($this->prepareProduct(), [
+            'status' => 'quoted', 'total_amount' => 12100, 'vat_basis_points' => 2100, 'revision' => 1,
+        ]);
+        Country::query()->sole()->update(['iso2' => 'FR', 'iso3' => 'FRA']);
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), $this->address())
+            ->assertSessionHasErrors(['country_id' => 'No se puede tramitar la dirección en España. Contacta con la tienda.']);
+
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $this->assertSame('quoted', $quote->fresh()->status);
     }
 
     public function test_an_edited_phone_is_saved_in_the_order_addresses(): void
@@ -373,15 +412,43 @@ class DesignQuoteTest extends TestCase
         $this->assertNull($quote->fresh()->order_id);
     }
 
-    public function test_acceptance_checks_stock_and_does_not_create_a_partially_paid_order(): void
+    public function test_an_issued_design_quote_can_create_an_order_without_stock(): void
     {
         $variant = $this->prepareProduct();
-        $variant->update(['stock' => 2]);
+        $variant->update(['stock' => 0]);
         $quote = $this->quote($variant, ['status' => 'quoted', 'revision' => 1, 'total_amount' => 12100, 'vat_basis_points' => 2100]);
 
         $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), $this->address())
-            ->assertSessionHasErrors('accept');
+            ->assertSessionHasNoErrors()->assertRedirect($quote->customerUrl());
 
+        $order = Order::query()->sole();
+        $this->assertSame(12100, $order->total->value);
+        $this->assertSame(3, $order->lines->sum('quantity'));
+        $this->assertSame('payment-offline', $order->status);
+        $this->assertSame($order->id, $quote->fresh()->order_id);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_acceptance_errors_return_to_the_quote_even_if_the_previous_request_was_a_missing_resource(bool $changedProduct): void
+    {
+        $variant = $this->prepareProduct();
+        $quote = $this->quote($variant, ['status' => 'quoted', 'revision' => 1, 'total_amount' => 12100, 'vat_basis_points' => 2100]);
+        $address = $this->address();
+        if ($changedProduct) {
+            $variant->delete();
+        } else {
+            unset($address['line_one']);
+        }
+        $this->get($quote->customerUrl())->assertOk();
+        $this->get('/missing-quote-resource')->assertNotFound();
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), $address)
+            ->assertRedirect($quote->customerUrl())
+            ->assertSessionHasErrors($changedProduct ? 'accept' : 'line_one')
+            ->assertSessionHasInput('postcode', '28001');
+
+        $this->get($quote->customerUrl())->assertOk();
         $this->assertDatabaseCount('lunar_orders', 0);
         $this->assertSame('quoted', $quote->fresh()->status);
     }
@@ -720,6 +787,7 @@ class DesignQuoteTest extends TestCase
         return DesignQuote::factory()->create([
             'product_id' => $variant->product_id, 'channel_id' => Channel::getDefault()->id,
             'product_name' => 'Camiseta del equipo', 'name' => 'ANA', 'email' => 'ana@example.test',
+            'offered_at' => ($attributes['status'] ?? null) === 'quoted' ? now() : null,
             'garments' => [['variant_id' => $variant->id, 'quantity' => 3, 'option' => 'M, Rojo', 'sku' => $variant->sku, 'option_value_ids' => $variant->values->pluck('id')->sort()->values()->all()]],
             ...$attributes,
         ]);

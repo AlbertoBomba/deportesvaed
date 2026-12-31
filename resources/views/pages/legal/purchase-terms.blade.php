@@ -16,6 +16,7 @@
                 <h2 class="panel-title">Productos, precios y pedido</h2>
                 <p>La ficha de cada producto describe sus características y opciones disponibles. Los productos personalizados pueden incorporar un recargo que se muestra antes de confirmar el pedido. En el checkout se desglosan el producto, el envío y los impuestos aplicables, y se muestra el total antes de finalizar.</p>
                 <p>El pedido se tramita al seleccionar los productos, completar los datos de envío y facturación, elegir un método de envío y confirmar la compra. Revisa tallas, nombres, dorsales y demás personalizaciones antes de confirmar.</p>
+                <p>Los presupuestos enviados por VAED pueden aceptarse durante 7 días desde el envío de la oferta, aunque los productos no tengan existencias, conforme a las condiciones de disponibilidad, plazos y cambios indicadas en cada presupuesto. Vencido ese plazo sin aceptar, se debe contactar con VAED para solicitar un nuevo enlace. Esta posibilidad de comprar sin existencias no se aplica a la compra directa del catálogo. El presupuesto se puede descargar en PDF desde el enlace privado antes de aceptarlo; al aceptarlo, se envía una copia por correo. El presupuesto no es una factura ni un justificante de pago.</p>
                 <p><strong>PENDIENTE:</strong> verificar que todos los precios publicados incluyen correctamente los impuestos aplicables y que el resumen final aparece antes de confirmar el pedido en producción.</p>
             </section>
 

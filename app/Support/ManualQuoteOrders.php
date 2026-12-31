@@ -153,13 +153,11 @@ class ManualQuoteOrders
         $variants = ProductVariant::query()->with(['product', 'values'])
             ->whereIn('id', collect($items)->pluck('variant_id'))
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        $quantities = collect($items)->groupBy('variant_id')->map(fn ($rows): int => $rows->sum('quantity'));
         foreach ($items as $item) {
             $variant = $variants->get($item['variant_id']);
             if (! $variant || ! $variant->product || $variant->product->trashed()
-                || ! $variant->canBeFulfilledAtQuantity($quantities[$item['variant_id']])
                 || $variant->values->pluck('id')->sort()->values()->all() !== $item['option_value_ids']) {
-                throw ValidationException::withMessages(['accept' => 'Un producto ha cambiado o no tiene existencias suficientes. Contacta con la tienda.']);
+                throw ValidationException::withMessages(['accept' => 'Un producto del presupuesto ha cambiado o ya no está disponible. Contacta con la tienda.']);
             }
         }
 

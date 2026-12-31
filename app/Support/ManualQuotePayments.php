@@ -77,6 +77,9 @@ class ManualQuotePayments
             if ($quote->status !== 'quoted' || $quote->revision !== $revision) {
                 throw ValidationException::withMessages(['accept' => 'El presupuesto ha cambiado o ya no está disponible. Recarga la página.']);
             }
+            if ($quote->offerHasExpired()) {
+                throw ValidationException::withMessages(['accept' => 'El plazo de 7 días para aceptar este presupuesto ha terminado. Contacta con VAED para solicitar un nuevo enlace.']);
+            }
             $currency = Currency::query()->where('code', 'EUR')->first();
             if (! $currency || (int) $currency->factor !== 100 || $quote->vat_basis_points === null
                 || ! $quote->total_amount || ! $this->totalMatchesItems($quote)) {
@@ -115,6 +118,7 @@ class ManualQuotePayments
                     ]);
                 }
             }
+            app(OrderConfirmationEmails::class)->recordQuoteAcceptance($quote);
         });
     }
 
@@ -527,7 +531,7 @@ class ManualQuotePayments
                 $this->orders($quote)->availableVariants($quote);
             } catch (ValidationException $exception) {
                 $order->update(['status' => 'payment-review']);
-                $this->review($quote, 'Se ha recibido el pago, pero el pedido no tiene existencias suficientes o los productos han cambiado.');
+                $this->review($quote, 'Se ha recibido el pago, pero los productos del presupuesto han cambiado o ya no están disponibles.');
                 app(OrderConfirmationEmails::class)->recordOrder($order, 'payment');
 
                 return;

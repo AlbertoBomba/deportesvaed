@@ -28,7 +28,11 @@ IVA y envío incluidos.
 
 {{ $quote->message }}
 
-Puedes pagar por transferencia, con tarjeta o compartir el pago con tu equipo.
+@if ($quote->offerHasExpired())
+El plazo de 7 días para aceptar este presupuesto ha terminado. Contacta con VAED para solicitar un nuevo enlace.
+@else
+Puedes pagar por transferencia, con tarjeta o compartir el pago con tu equipo. Tienes **7 días para aceptar el presupuesto**, hasta el **{{ $quote->acceptanceDeadline()->timezone('Europe/Madrid')->format('d/m/Y H:i') }} (hora peninsular)**. Si vence el plazo, tendrás que contactar con VAED para solicitar un nuevo enlace.
+@endif
 @elseif ($quote->status === 'requested')
 Hemos recibido tu solicitud{{ $quote->images ? ' y las imágenes' : '' }}. La revisaremos antes de enviarte un presupuesto. Todavía no has realizado una compra.
 @elseif ($quote->status === 'accepted' && $quote->origin === 'design' && in_array($quote->payment_method, [null, 'bank-transfer'], true))
@@ -52,7 +56,7 @@ Consulta el enlace privado para ver las opciones de pago.
 @endif
 
 <x-mail::button :url="$quote->customerUrl()">
-{{ $quote->status === 'quoted' ? 'Ver y pagar mi presupuesto' : 'Consultar mi presupuesto' }}
+{{ $quote->status === 'quoted' && ! $quote->offerHasExpired() ? 'Ver y pagar mi presupuesto' : 'Consultar mi presupuesto' }}
 </x-mail::button>
 
 Este enlace es privado. No lo compartas: permite consultar y aceptar tu presupuesto.

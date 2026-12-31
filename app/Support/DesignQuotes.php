@@ -128,6 +128,27 @@ class DesignQuotes
         });
     }
 
+    public function renew(DesignQuote $quote): DesignQuote
+    {
+        $this->authorizeStaff();
+
+        return DB::transaction(function () use ($quote): DesignQuote {
+            $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if (! $quote->offerHasExpired() || $quote->order_id !== null || $quote->payment_method !== null) {
+                throw ValidationException::withMessages(['quotation' => 'Solo se pueden renovar presupuestos caducados y sin aceptar.']);
+            }
+            $quote->update([
+                'token' => Str::random(64),
+                'revision' => $quote->revision + 1,
+                'offered_at' => now(),
+                'emailed_at' => null,
+            ]);
+            app(OrderConfirmationEmails::class)->recordQuoteUpdate($quote);
+
+            return $quote;
+        });
+    }
+
     public function changeStatus(DesignQuote $quote, string $status): void
     {
         $this->authorizeStaff();
@@ -265,10 +286,9 @@ class DesignQuotes
         $quantities = $this->quantities($quote);
         $variants = ProductVariant::query()->where('product_id', $quote->product_id)
             ->whereIn('id', $quantities->keys())->with('values')->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        foreach ($quantities as $id => $quantity) {
-            $variant = $variants->get($id);
-            if (! $variant || ! $variant->canBeFulfilledAtQuantity($quantity)) {
-                throw ValidationException::withMessages(['accept' => 'No hay existencias suficientes de las tallas solicitadas. Contacta con la tienda.']);
+        foreach ($quantities->keys() as $id) {
+            if (! $variants->has($id)) {
+                throw ValidationException::withMessages(['accept' => 'Un producto del presupuesto ya no está disponible. Contacta con la tienda.']);
             }
         }
         foreach ($quote->garments as $garment) {

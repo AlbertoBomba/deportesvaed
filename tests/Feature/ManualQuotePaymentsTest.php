@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Mail\OrderStatusMail;
+use App\Mail\QuoteAcceptedMail;
 use App\Mail\QuotePaymentReviewMail;
 use App\Mail\SharedQuoteUpdateMail;
 use App\Models\DesignQuote;
 use App\Support\DesignQuoteMail;
+use App\Support\DesignQuotes;
 use App\Support\ManageDesignQuotes;
 use App\Support\ManualQuoteDrafts;
 use App\Support\ManualQuotePayments;
@@ -225,9 +227,17 @@ class ManualQuotePaymentsTest extends TestCase
         Mail::assertSent(QuotePaymentReviewMail::class, fn ($mail): bool => $mail->hasTo('alerts@example.test'));
     }
 
-    public function test_manual_transfer_creates_one_order_for_the_exact_agreed_amount(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_manual_transfer_creates_one_order_for_the_exact_agreed_amount(bool $cachedRoutes): void
     {
         $quote = $this->issued();
+        if ($cachedRoutes) {
+            $router = app('router');
+            $router->setCompiledRoutes($router->getRoutes()->compile());
+        }
+        $this->get($quote->customerUrl())->assertOk()
+            ->assertSee(route('design-quotes.accept', ['quotation' => $quote->token]));
         $this->postAcceptance($quote, ['payment_method' => 'bank-transfer'])->assertSessionHasNoErrors();
         $this->postAcceptance($quote, ['payment_method' => 'bank-transfer'])->assertSessionHasNoErrors();
 
@@ -241,6 +251,220 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertSame(4417, $order->lines->sum('total.value'));
         $this->assertSame(105, $order->lines->firstWhere('type', 'shipping')->tax_total->value);
         $this->get($quote->customerUrl())->assertOk()->assertSee($order->reference)->assertSee('ES00 0000');
+    }
+
+    #[TestWith(['bank-transfer'])]
+    #[TestWith(['stripe'])]
+    #[TestWith(['shared'])]
+    public function test_issued_quotes_can_be_accepted_and_paid_without_stock(string $method): void
+    {
+        $quote = $this->issued();
+        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->update(['stock' => 0]);
+        if ($method !== 'bank-transfer') {
+            $this->fakeStripe();
+        }
+
+        $this->postAcceptance($quote, [
+            'payment_method' => $method, 'participants' => "Ana\nLuis", 'payment_days' => 7,
+        ])->assertSessionHasNoErrors();
+        if ($method !== 'bank-transfer') {
+            $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
+            foreach ($shares as $index => $share) {
+                if ($method === 'shared') {
+                    $this->post(app(ManualQuotePayments::class)->shareUrl($quote, $share->id), [
+                        'receipt_email' => 'payer@example.test',
+                    ])->assertRedirectContains('checkout.stripe.com');
+                }
+                $attempt = DB::table('manual_quote_payment_attempts')->where('manual_quote_share_id', $share->id)->sole();
+                $this->postWebhook($share, $attempt, $index + 1)->assertNoContent();
+            }
+        }
+
+        $order = Order::query()->sole();
+        $this->assertSame(4417, $order->total->value);
+        $this->assertSame(3, $order->productLines->sum('quantity'));
+        $this->assertSame($method === 'bank-transfer' ? 'payment-offline' : 'payment-received', $order->status);
+        $this->assertSame('accepted', $quote->fresh()->status);
+        $this->assertSame($order->id, $quote->fresh()->order_id);
+    }
+
+    public function test_private_quote_pdf_can_be_downloaded_before_acceptance(): void
+    {
+        $quote = $this->issued();
+        $url = route('design-quotes.pdf', ['quotation' => $quote->token]);
+        $this->get($quote->customerUrl())->assertOk()->assertSee($url)->assertSee('Descargar presupuesto en PDF');
+
+        $response = $this->get($url)->assertOk()
+            ->assertDownload('presupuesto-'.$quote->id.'.pdf')
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringEndsWith("%%EOF\n", $response->getContent());
+        $this->view('pdf.design-quote', ['quote' => $quote])
+            ->assertSee('44,17')->assertSee('Entrega acordada.')->assertSee('Camiseta');
+        $this->assertSame('quoted', $quote->fresh()->status);
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $this->get(route('design-quotes.pdf', ['quotation' => $quote->id]))->assertNotFound();
+        $this->get(route('design-quotes.pdf', ['quotation' => str_repeat('x', 64)]))->assertNotFound();
+    }
+
+    #[TestWith([604799, true, 'bank-transfer'])]
+    #[TestWith([604800, false, 'bank-transfer'])]
+    #[TestWith([604801, false, 'bank-transfer'])]
+    #[TestWith([604800, false, 'shared'])]
+    #[TestWith([604800, false, 'stripe'])]
+    public function test_quote_acceptance_has_an_exact_seven_day_deadline(int $seconds, bool $allowed, string $method): void
+    {
+        $this->freezeSecond();
+        $quote = $this->issued();
+        $this->travel($seconds)->seconds();
+
+        $response = $this->postAcceptance($quote, [
+            'payment_method' => $method, 'participants' => "Ana\nLuis", 'payment_days' => 7,
+        ])->assertRedirect($quote->customerUrl());
+
+        if ($allowed) {
+            $response->assertSessionHasNoErrors();
+            $this->assertSame('accepted', $quote->fresh()->status);
+            $this->assertDatabaseCount('lunar_orders', 1);
+        } else {
+            $response->assertSessionHasErrors(['accept' => 'El plazo de 7 días para aceptar este presupuesto ha terminado. Contacta con VAED para solicitar un nuevo enlace.']);
+            $this->assertSame('quoted', $quote->fresh()->status);
+            $this->assertDatabaseCount('lunar_orders', 0);
+            $this->assertDatabaseCount('manual_quote_shares', 0);
+            $this->assertDatabaseMissing('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-accepted']);
+            $this->get($quote->customerUrl())->assertOk()->assertSee('Solicitar un nuevo enlace')
+                ->assertDontSee('name="accept_terms"', false)->assertSee('Descargar presupuesto en PDF');
+            $this->get(route('design-quotes.pdf', ['quotation' => $quote->token]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        }
+    }
+
+    public function test_acceptance_before_expiry_can_be_repeated_and_shared_payments_can_finish_after_the_offer_expires(): void
+    {
+        $this->freezeSecond();
+        $quote = $this->issued();
+        $payment = ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 30];
+        $this->postAcceptance($quote, $payment)->assertSessionHasNoErrors();
+        $this->travel(8)->days();
+
+        $this->postAcceptance($quote, $payment)->assertSessionHasNoErrors();
+        $payments = app(ManualQuotePayments::class);
+        foreach (DB::table('manual_quote_shares')->get() as $share) {
+            $payments->markManual($quote, $share->id, 'payer@example.test');
+        }
+
+        $this->assertSame('accepted', $quote->fresh()->status);
+        $this->assertDatabaseCount('lunar_orders', 1);
+        $this->assertSame('payment-received', Order::query()->sole()->status);
+    }
+
+    public function test_staff_can_renew_an_expired_quote_with_a_new_link_and_seven_days_to_accept(): void
+    {
+        $this->freezeSecond();
+        $quote = $this->issued();
+        $oldUrl = $quote->customerUrl();
+        $oldToken = $quote->token;
+        $this->travel(7)->days();
+        Mail::fake();
+        auth()->shouldUse('staff');
+
+        Livewire::test(ManageDesignQuotes::class)
+            ->callAction(TestAction::make('renewQuote')->table($quote))->assertHasNoErrors();
+
+        $quote->refresh();
+        $this->assertNotSame($oldToken, $quote->token);
+        $this->assertSame(2, $quote->revision);
+        $this->assertTrue($quote->offered_at->eq(now()));
+        auth()->shouldUse('web');
+        $this->get($oldUrl)->assertNotFound();
+        $this->get($quote->customerUrl())->assertOk()->assertSee('name="accept_terms"', false);
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(DesignQuoteMail::class, fn (DesignQuoteMail $mail): bool => $mail->quote->token === $quote->token);
+        $this->postAcceptance($quote, ['payment_method' => 'bank-transfer', 'revision' => 2])
+            ->assertSessionHasNoErrors()->assertRedirect($quote->customerUrl());
+        $this->assertSame('accepted', $quote->fresh()->status);
+    }
+
+    #[TestWith(['quoted'])]
+    #[TestWith(['accepted'])]
+    #[TestWith(['collecting'])]
+    public function test_renewal_cannot_replace_an_active_or_already_accepted_offer(string $status): void
+    {
+        $quote = $this->issued();
+        if ($status !== 'quoted') {
+            $this->postAcceptance($quote, [
+                'payment_method' => $status === 'accepted' ? 'bank-transfer' : 'shared',
+                'participants' => "Ana\nLuis", 'payment_days' => 30,
+            ])->assertSessionHasNoErrors();
+        }
+        $original = $quote->fresh()->getRawOriginal();
+
+        try {
+            app(DesignQuotes::class)->renew($quote);
+            $this->fail('An active or accepted quote must not be renewed.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('quotation', $exception->errors());
+        }
+
+        $this->assertSame($original, $quote->fresh()->getRawOriginal());
+    }
+
+    public function test_renewing_an_expired_quote_requires_authorized_staff(): void
+    {
+        $quote = $this->issued();
+        $this->travel(7)->days();
+        $this->actingAs(Staff::factory()->create(['admin' => false]), 'staff');
+
+        $this->expectException(HttpException::class);
+        app(DesignQuotes::class)->renew($quote);
+    }
+
+    #[TestWith(['draft'])]
+    #[TestWith(['requested'])]
+    public function test_unissued_quotes_do_not_expose_a_pdf(string $status): void
+    {
+        $quote = $this->draft();
+        $quote->update(['status' => $status]);
+
+        $this->get(route('design-quotes.pdf', ['quotation' => $quote->token]))->assertNotFound();
+    }
+
+    #[TestWith(['bank-transfer'])]
+    #[TestWith(['shared'])]
+    public function test_acceptance_emails_a_pdf_once_and_retries_failed_delivery(string $method): void
+    {
+        $quote = $this->issued();
+        Mail::fake();
+        Exceptions::fake();
+        $payment = ['payment_method' => $method, 'participants' => "Ana\nLuis", 'payment_days' => 7];
+        $this->postAcceptance($quote, $payment)->assertSessionHasNoErrors();
+        $this->postAcceptance($quote, $payment)->assertSessionHasNoErrors();
+        config(['mail.default' => 'log']);
+
+        app(OrderConfirmationEmails::class)->sendPending();
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseHas('customer_confirmation_emails', [
+            'design_quote_id' => $quote->id, 'type' => 'quote-accepted', 'attempts' => 1, 'sent_at' => null,
+        ]);
+        config(['mail.default' => 'smtp']);
+        $this->travel(5)->minutes();
+        app(OrderConfirmationEmails::class)->sendPending();
+        app(OrderConfirmationEmails::class)->sendPending();
+
+        Mail::assertSent(QuoteAcceptedMail::class, function (QuoteAcceptedMail $mail) use ($quote): bool {
+            $mail->assertSeeInHtml('Adjuntamos el presupuesto en PDF');
+            $this->assertCount(1, $mail->rawAttachments);
+            $attachment = $mail->rawAttachments[0];
+            $this->assertSame('presupuesto-'.$quote->id.'.pdf', $attachment['name']);
+            $this->assertSame('application/pdf', $attachment['options']['mime']);
+            $this->assertStringStartsWith('%PDF-', $attachment['data']);
+
+            return $mail->hasTo('ana@example.test') && $mail->quote->is($quote);
+        });
+        Mail::assertSent(QuoteAcceptedMail::class, 1);
+        Exceptions::assertReported(TransportException::class);
     }
 
     public function test_accepted_payment_method_cannot_be_changed_by_reposting_the_offer(): void
@@ -270,7 +494,7 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertSame('payment-received', Order::query()->sole()->fresh()->status);
         $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'payment']);
         $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => Order::query()->sole()->id, 'type' => 'order']);
-        $this->assertDatabaseCount('customer_confirmation_emails', 3);
+        $this->assertDatabaseCount('customer_confirmation_emails', 4);
         $this->assertSame('accepted', $quote->fresh()->status);
         $this->assertDatabaseCount('lunar_transactions', 1);
         $this->assertDatabaseHas('lunar_transactions', ['amount' => 4417, 'reference' => 'pi_test_1']);
@@ -771,22 +995,22 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertNotNull($quote->fresh()->payment_review_notified_at);
         Mail::assertSent(QuotePaymentReviewMail::class, fn ($mail): bool => $mail->hasTo('alerts@example.test'));
         Mail::assertSent(SharedQuoteUpdateMail::class, fn ($mail): bool => $mail->kind === 'admin' && $mail->hasTo('gestion@vaed.es'));
-        Mail::assertSentCount(2);
+        Mail::assertSentCount(3);
         $this->assertDatabaseCount('lunar_orders', 0);
 
         $quote->refresh()->update(['payment_review_notified_at' => null, 'payment_review_reason' => 'Nueva incidencia']);
         $this->artisan('quotes:check-payments')->assertSuccessful();
         $this->artisan('quotes:check-payments')->assertSuccessful();
         $this->artisan('confirmations:send')->assertSuccessful();
-        Mail::assertSentCount(3);
+        Mail::assertSentCount(4);
     }
 
-    public function test_payment_completion_without_stock_is_kept_for_review(): void
+    public function test_payment_completion_with_a_deleted_variant_is_kept_for_review(): void
     {
         $quote = $this->issued();
         Mail::fake();
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7]);
-        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->update(['stock' => 0]);
+        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->delete();
         $shares = DB::table('manual_quote_shares')->orderBy('id')->get();
         $payments = app(ManualQuotePayments::class);
         $payments->markManual($quote, $shares[0]->id, 'ana@example.test');
@@ -804,10 +1028,10 @@ class ManualQuotePaymentsTest extends TestCase
         });
     }
 
-    public function test_shared_payment_cannot_start_if_the_stock_is_already_unavailable(): void
+    public function test_shared_payment_cannot_start_if_the_variant_has_been_deleted(): void
     {
         $quote = $this->issued();
-        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->update(['stock' => 0]);
+        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->delete();
         $this->postAcceptance($quote, ['payment_method' => 'shared', 'participants' => "Ana\nLuis", 'payment_days' => 7])
             ->assertSessionHasErrors('accept');
 
@@ -816,12 +1040,12 @@ class ManualQuotePaymentsTest extends TestCase
         $this->assertDatabaseCount('lunar_orders', 0);
     }
 
-    public function test_single_card_payment_without_stock_is_recorded_and_sent_for_review(): void
+    public function test_single_card_payment_with_a_deleted_variant_is_recorded_and_sent_for_review(): void
     {
         $quote = $this->issued();
         $this->fakeStripe();
         $this->postAcceptance($quote, ['payment_method' => 'stripe'])->assertRedirectContains('checkout.stripe.com');
-        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->update(['stock' => 0]);
+        ProductVariant::query()->findOrFail($quote->garments[0]['variant_id'])->delete();
         $this->postWebhook(DB::table('manual_quote_shares')->sole(), DB::table('manual_quote_payment_attempts')->sole(), 1)
             ->assertNoContent();
 

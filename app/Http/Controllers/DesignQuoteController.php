@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DesignQuote;
+use App\Support\DesignQuotePdf;
 use App\Support\DesignQuotes;
 use App\Support\ManualQuotePayments;
 use Illuminate\Http\Client\ConnectionException;
@@ -28,12 +29,9 @@ class DesignQuoteController extends Controller
         abort_if($quotation->status === 'draft', 404);
         $quotation->load('order');
 
-        $countries = Country::query()->orderBy('name')->get();
-
         return response()->view('design-quotes.show', [
             'quote' => $quotation,
-            'countries' => $countries,
-            'defaults' => $this->contactDefaults($quotation, $countries),
+            'defaults' => $this->contactDefaults($quotation),
             'thumbnails' => $this->thumbnails($quotation),
             'shares' => DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->orderBy('id')->get(),
             'payments' => app(ManualQuotePayments::class),
@@ -54,58 +52,77 @@ class DesignQuoteController extends Controller
         ])->withHeaders($this->privateHeaders());
     }
 
+    public function pdf(DesignQuote $quotation, DesignQuotePdf $pdf): Response
+    {
+        abort_unless(in_array($quotation->status, ['quoted', 'collecting', 'accepted', 'payment_review'], true), 404);
+
+        return response($pdf->render($quotation), 200, [
+            ...$this->privateHeaders(),
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="presupuesto-'.$quotation->id.'.pdf"',
+        ]);
+    }
+
     public function accept(Request $request, DesignQuote $quotation, ManualQuotePayments $payments): RedirectResponse
     {
-        $data = $request->validate([
-            'revision' => ['required', 'integer'],
-            'accept_terms' => ['accepted'],
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'line_one' => ['required', 'string', 'max:255'],
-            'line_two' => ['nullable', 'string', 'max:255'],
-            'city' => ['required', 'string', 'max:255'],
-            'postcode' => ['required', 'string', 'max:50'],
-            'country_id' => ['required', 'integer', Rule::exists(Country::class, 'id')],
-            'company_name' => ['nullable', 'string', 'max:255'],
-            'tax_identifier' => ['nullable', 'string', 'max:50'],
-            'contact_phone' => ['nullable', 'string', 'max:50'],
-            'payment_method' => [Rule::requiredIf($quotation->origin === 'manual'), Rule::in(['bank-transfer', 'stripe', 'shared'])],
-            'participants' => ['nullable', 'string', 'max:26000'],
-            'payment_days' => ['nullable', 'integer', 'min:1', 'max:365'],
-        ], [
-            'required' => 'El campo :attribute es obligatorio.',
-            'string' => 'El campo :attribute no es válido.',
-            'max' => 'El campo :attribute es demasiado largo.',
-            'country_id.*' => 'Selecciona un país disponible.',
-            'revision.*' => 'Recarga el presupuesto antes de aceptarlo.',
-            'accept_terms.accepted' => 'Confirma que aceptas el presupuesto antes de continuar.',
-        ], [
-            'first_name' => 'nombre', 'last_name' => 'apellidos', 'line_one' => 'dirección',
-            'city' => 'población', 'postcode' => 'código postal', 'contact_phone' => 'teléfono',
-            'payment_method' => 'forma de pago', 'participants' => 'participantes', 'payment_days' => 'plazo',
-        ]);
-        $revision = (int) $data['revision'];
-        $method = $data['payment_method'] ?? 'bank-transfer';
-        $participants = preg_split('/\R/u', trim($data['participants'] ?? '')) ?: [];
-        $days = isset($data['payment_days']) ? (int) $data['payment_days'] : null;
-        unset($data['revision'], $data['accept_terms'], $data['payment_method'], $data['participants'], $data['payment_days']);
-        $payments->accept($quotation, $data, $revision, $method, $participants, $days);
-        $quotation->refresh();
-        if ($quotation->payment_method === 'stripe' && $quotation->status === 'collecting') {
-            $shareId = DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->value('id');
-            try {
-                return redirect()->away($payments->startPayment($quotation, (int) $shareId))
-                    ->withHeaders($this->privateHeaders());
-            } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
-                report($exception);
+        $request->merge(['country_id' => Country::query()->where('iso2', 'ES')->value('id')]);
+        try {
+            $data = $request->validate([
+                'revision' => ['required', 'integer'],
+                'accept_terms' => ['accepted'],
+                'first_name' => ['required', 'string', 'max:255'],
+                'last_name' => ['required', 'string', 'max:255'],
+                'line_one' => ['required', 'string', 'max:255'],
+                'line_two' => ['nullable', 'string', 'max:255'],
+                'city' => ['required', 'string', 'max:255'],
+                'postcode' => ['required', 'string', 'max:50'],
+                'country_id' => ['required', 'integer', Rule::exists(Country::class, 'id')->where('iso2', 'ES')],
+                'company_name' => ['nullable', 'string', 'max:255'],
+                'tax_identifier' => ['nullable', 'string', 'max:50'],
+                'contact_phone' => ['nullable', 'string', 'max:50'],
+                'payment_method' => [Rule::requiredIf($quotation->origin === 'manual'), Rule::in(['bank-transfer', 'stripe', 'shared'])],
+                'participants' => ['nullable', 'string', 'max:26000'],
+                'payment_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            ], [
+                'required' => 'El campo :attribute es obligatorio.',
+                'string' => 'El campo :attribute no es válido.',
+                'max' => 'El campo :attribute es demasiado largo.',
+                'country_id.*' => 'No se puede tramitar la dirección en España. Contacta con la tienda.',
+                'revision.*' => 'Recarga el presupuesto antes de aceptarlo.',
+                'accept_terms.accepted' => 'Confirma que aceptas el presupuesto antes de continuar.',
+            ], [
+                'first_name' => 'nombre', 'last_name' => 'apellidos', 'line_one' => 'dirección',
+                'city' => 'población', 'postcode' => 'código postal', 'contact_phone' => 'teléfono',
+                'payment_method' => 'forma de pago', 'participants' => 'participantes', 'payment_days' => 'plazo',
+            ]);
+            $revision = (int) $data['revision'];
+            $method = $data['payment_method'] ?? 'bank-transfer';
+            $participants = preg_split('/\R/u', trim($data['participants'] ?? '')) ?: [];
+            $days = isset($data['payment_days']) ? (int) $data['payment_days'] : null;
+            unset($data['revision'], $data['accept_terms'], $data['payment_method'], $data['participants'], $data['payment_days']);
+            $payments->accept($quotation, $data, $revision, $method, $participants, $days);
+            $quotation->refresh();
+            if ($quotation->payment_method === 'stripe' && $quotation->status === 'collecting') {
+                $shareId = DB::table('manual_quote_shares')->where('design_quote_id', $quotation->id)->value('id');
+                try {
+                    return redirect()->away($payments->startPayment($quotation, (int) $shareId))
+                        ->withHeaders($this->privateHeaders());
+                } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
+                    report($exception);
 
-                return redirect($quotation->customerUrl())->withErrors([
-                    'payment' => 'No se ha podido iniciar el pago. Puedes volver a intentarlo desde esta página.',
-                ])->withHeaders($this->privateHeaders());
+                    return redirect($quotation->customerUrl())->withErrors([
+                        'payment' => 'No se ha podido iniciar el pago. Puedes volver a intentarlo desde esta página.',
+                    ])->withHeaders($this->privateHeaders());
+                }
             }
-        }
 
-        return redirect($quotation->customerUrl())->withHeaders($this->privateHeaders());
+            return redirect($quotation->customerUrl())->withHeaders($this->privateHeaders());
+        } catch (ValidationException $exception) {
+            return redirect($quotation->customerUrl())
+                ->withErrors($exception->errors())
+                ->withInput($request->except('_token'))
+                ->withHeaders($this->privateHeaders());
+        }
     }
 
     public function payShare(Request $request, DesignQuote $quotation, int $share, ManualQuotePayments $payments): RedirectResponse
@@ -154,10 +171,9 @@ class DesignQuoteController extends Controller
     }
 
     /**
-     * @param  Collection<int, Country>  $countries
      * @return array<string, mixed>
      */
-    private function contactDefaults(DesignQuote $quote, Collection $countries): array
+    private function contactDefaults(DesignQuote $quote): array
     {
         $words = explode(' ', Str::squish($quote->name));
         $lastNameWords = count($words) > 2 ? 2 : count($words) - 1;
@@ -166,7 +182,6 @@ class DesignQuoteController extends Controller
             'first_name' => implode(' ', array_slice($words, 0, count($words) - $lastNameWords)),
             'last_name' => implode(' ', array_slice($words, count($words) - $lastNameWords)),
             'contact_phone' => $quote->phone,
-            'country_id' => $countries->firstWhere('iso2', 'ES')?->id,
         ];
     }
 
