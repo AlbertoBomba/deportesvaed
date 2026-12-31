@@ -15,7 +15,7 @@
         @endif
         @if ($cart && $cart->lines->isNotEmpty())
         <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 xl:gap-10">
-            <aside class="checkout-panel min-w-0 lg:sticky lg:top-6 lg:order-last lg:col-span-5 xl:col-span-4" aria-labelledby="checkout-summary">
+            <aside class="checkout-panel min-w-0 lg:sticky lg:top-[var(--store-sticky-offset)] lg:order-last lg:col-span-5 xl:col-span-4" aria-labelledby="checkout-summary">
                 <div class="panel-header">
                     <h2 id="checkout-summary" class="text-lg font-black uppercase italic">Tu equipación</h2>
                     <span class="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">{{ $cart->lines->sum('quantity') }} uds.</span>

@@ -1,5 +1,5 @@
 <form wire:submit="saveShippingOption"
-      class="checkout-panel scroll-mt-6" data-checkout-step="{{ $step }}">
+      class="checkout-panel scroll-mt-[var(--store-sticky-offset)]" data-checkout-step="{{ $step }}">
     <div class="flex flex-wrap items-center justify-between gap-4 px-6 pt-6 pb-1 last:pb-6 sm:px-8">
         <h2 class="panel-title flex items-center gap-4">
             <x-player-shirt :number="$step" :active="$currentStep >= $step" /> Método de envío

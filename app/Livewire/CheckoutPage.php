@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Support\MinimumOrder;
 use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use App\Support\StripeCheckout;
@@ -336,11 +337,15 @@ class CheckoutPage extends Component
     {
         $this->cart?->refresh();
         unset($this->cart, $this->shippingOption, $this->shippingOptions);
+        $this->dispatch('cartUpdated');
     }
 
     public function render(): View
     {
-        return view('livewire.checkout-page', ['cart' => $this->cart])
+        return view('livewire.checkout-page', [
+            'cart' => $this->cart,
+            'minimumOrderRemaining' => MinimumOrder::remaining($this->cart),
+        ])
             ->layout('layouts.checkout');
     }
 }

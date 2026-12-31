@@ -70,6 +70,7 @@ function initializeScrollHero() {
             navigation.style.setProperty('--home-nav-opacity', visibility);
             navigation.style.setProperty('--home-nav-offset', `${(visibility - 1) * 100}%`);
             navigation.style.setProperty('--home-nav-pointer', visibility > 0 ? 'auto' : 'none');
+            document.documentElement.style.setProperty('--store-navigation-bottom', `${Math.max(0, navigation.getBoundingClientRect().bottom)}px`);
         }
 
         if (!isActive) {
@@ -145,6 +146,10 @@ function initializeScrollHero() {
     video.addEventListener('loadeddata', handleLoadedData);
     video.addEventListener('error', handleVideoError);
     video.addEventListener('seeked', seekVideo);
+    const navigationObserver = navigation ? new ResizeObserver(scheduleUpdate) : null;
+    navigationObserver?.observe(navigation);
+    navigation?.addEventListener('focusin', scheduleUpdate);
+    navigation?.addEventListener('focusout', scheduleUpdate);
     window.addEventListener('scroll', scheduleUpdate, { passive: true });
     window.addEventListener('resize', updateMotion);
     reducedMotion.addEventListener('change', updateMotion);
@@ -153,6 +158,9 @@ function initializeScrollHero() {
         video.removeEventListener('loadeddata', handleLoadedData);
         video.removeEventListener('error', handleVideoError);
         video.removeEventListener('seeked', seekVideo);
+        navigationObserver?.disconnect();
+        navigation?.removeEventListener('focusin', scheduleUpdate);
+        navigation?.removeEventListener('focusout', scheduleUpdate);
         window.removeEventListener('scroll', scheduleUpdate);
         window.removeEventListener('resize', updateMotion);
         reducedMotion.removeEventListener('change', updateMotion);
@@ -169,6 +177,7 @@ function initializeScrollHero() {
             navigation.style.removeProperty('--home-nav-opacity');
             navigation.style.removeProperty('--home-nav-offset');
             navigation.style.removeProperty('--home-nav-pointer');
+            document.documentElement.style.removeProperty('--store-navigation-bottom');
         }
 
         activeHero = null;

@@ -1,6 +1,7 @@
 <?php
 
 use App\Pipelines\AddPersonalizationPrice;
+use App\Support\MinimumOrder;
 use Lunar\Actions\Carts\AddAddress;
 use Lunar\Actions\Carts\AddOrUpdatePurchasable;
 use Lunar\Actions\Carts\CreateOrder;
@@ -26,6 +27,9 @@ use Lunar\Validation\CartLine\CartLineQuantity;
 use Lunar\Validation\CartLine\CartLineStock;
 
 return [
+    // Importe mínimo en céntimos: productos con IVA, tras descuentos y sin envío.
+    'minimum_order_cents' => 6500,
+
     /*
     |--------------------------------------------------------------------------
     | Fingerprint Generator
@@ -78,7 +82,7 @@ return [
         */
         'cart_lines' => [
             GetUnitPrice::class,
-            \App\Pipelines\AddPersonalizationPrice::class,
+            AddPersonalizationPrice::class,
         ],
     ],
 
@@ -132,6 +136,7 @@ return [
 
         'order_create' => [
             ValidateCartForOrderCreation::class,
+            MinimumOrder::class,
         ],
 
     ],
@@ -179,7 +184,5 @@ return [
         'prune_interval' => 90, // days
 
     ],
-
-   
 
 ];

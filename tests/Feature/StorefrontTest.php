@@ -9,6 +9,7 @@ use App\Livewire\CheckoutPage;
 use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
+use App\Livewire\Components\MinimumOrderBar;
 use App\Livewire\Home;
 use App\Livewire\ProductPage;
 use App\Livewire\SearchPage;
@@ -1555,6 +1556,7 @@ class StorefrontTest extends TestCase
         $this->assertSame(5200, $cart->subTotal->value);
         $this->assertSame(1092, $cart->taxTotal->value);
         $this->assertSame(6292, $cart->total->value);
+        $cart->updateLine($line->id, 2);
 
         Livewire::test(CheckoutPage::class)
             ->assertSee('GARCÍA')->assertSee('imagen pendiente de envío')
@@ -1565,7 +1567,7 @@ class StorefrontTest extends TestCase
 
         $order = Order::query()->sole();
         $orderLine = $order->lines->first();
-        $this->assertSame(6292, $order->total->value);
+        $this->assertSame(9438, $order->total->value);
         $this->assertSame('07', data_get($orderLine->meta, 'personalization.options.back_number.value'));
         $this->assertSame($path, data_get($orderLine->meta, 'personalization.options.front_crest.file'));
         $this->assertSame('Consultar diseño adicional', data_get($orderLine->meta, 'personalization.notes'));
@@ -1956,7 +1958,7 @@ class StorefrontTest extends TestCase
     {
         $this->prepareStorefront();
         Storage::fake('local');
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
@@ -2051,7 +2053,7 @@ class StorefrontTest extends TestCase
     {
         $this->prepareStorefront();
         Storage::fake('local');
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
@@ -2084,7 +2086,7 @@ class StorefrontTest extends TestCase
     {
         $this->prepareStorefront();
         Storage::fake('local');
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
@@ -2112,7 +2114,7 @@ class StorefrontTest extends TestCase
     {
         $this->prepareStorefront();
         Storage::fake('local');
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         $this->enablePersonalization($variant, ['front_crest']);
         Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
@@ -2199,6 +2201,124 @@ class StorefrontTest extends TestCase
             ->assertSee('Tu bolsa espera su primer fichaje.')
             ->assertDontSee('Finalizar compra');
         $this->assertDatabaseMissing('lunar_cart_lines', ['id' => $line->id]);
+    }
+
+    public function test_minimum_order_bar_updates_when_products_are_added_changed_and_removed(): void
+    {
+        $this->prepareStorefront();
+        $this->get(route('home'))->assertOk()
+            ->assertSee('data-minimum-order-bar', false)->assertSee('€65.00');
+        $bar = Livewire::test(MinimumOrderBar::class)
+            ->assertSee('Te faltan')->assertSee('€65.00')
+            ->assertSee('aria-valuenow="0"', false);
+
+        $cart = CartSession::manager()->add($this->variant());
+        $bar->dispatch('add-to-cart')->assertSee('€45.00');
+        $cart->updateLine($cart->lines->sole()->id, 4);
+        $bar->dispatch('cartUpdated')->assertSee('¡Pedido mínimo alcanzado!')
+            ->assertSee('aria-valuenow="100"', false)->assertDontSee('Te faltan');
+        $cart->remove($cart->lines->sole()->id);
+        $bar->dispatch('cartUpdated')->assertSee('Te faltan')->assertSee('€65.00');
+    }
+
+    public function test_cart_only_offers_checkout_when_the_minimum_is_reached(): void
+    {
+        $this->prepareStorefront();
+        CartSession::manager()->add($this->variant());
+
+        Livewire::test(CartComponent::class)
+            ->assertSee('Te faltan €45.00')
+            ->assertDontSee('href="'.route('checkout.view').'"', false)
+            ->set('lines.0.quantity', 4)->call('updateLines')->assertHasNoErrors()
+            ->assertSee('href="'.route('checkout.view').'"', false)
+            ->set('lines.0.quantity', 1)->call('updateLines')->assertHasNoErrors()
+            ->assertDontSee('href="'.route('checkout.view').'"', false);
+    }
+
+    #[TestWith([6499, 0, 0, 'bank-transfer'])]
+    #[TestWith([6499, 0, 0, 'stripe'])]
+    #[TestWith([7000, 20, 0, 'bank-transfer'])]
+    #[TestWith([5371, 0, 21, 'bank-transfer'])]
+    public function test_checkout_blocks_orders_below_the_minimum_even_when_shipping_takes_the_total_above_it(
+        int $price,
+        int $discount,
+        int $tax,
+        string $paymentMethod,
+    ): void {
+        $this->prepareStorefront();
+        config(['services.stripe.secret' => 'sk_test_checkout', 'services.stripe.webhook_secret' => 'whsec_checkout']);
+        Http::fake();
+        if ($discount) {
+            Discount::factory()->create(['starts_at' => now()->subMinute(), 'data' => ['percentage' => $discount]]);
+        }
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create([
+            'tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => $tax,
+        ]);
+        $cart = CartSession::manager()->add($this->variant(price: $price));
+        $cart->setShippingAddress($this->address());
+        $cart->setBillingAddress($this->address());
+        ShippingManifest::addOption($shipping = new ShippingOption(
+            name: 'Existing delivery', description: 'Existing delivery', identifier: 'existing',
+            price: new PriceValue(2000, Currency::getDefault()), taxClass: TaxClass::getDefault(),
+        ));
+        $cart->setShippingOption($shipping);
+        $this->assertGreaterThanOrEqual(6500, $cart->total->value);
+
+        Livewire::test(CheckoutPage::class)->set('paymentMethod', $paymentMethod)
+            ->call('checkout')->assertHasErrors('checkout')
+            ->assertSee('El pedido mínimo es de €65.00')
+            ->assertSee('después de descuentos y sin envío');
+
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $this->assertDatabaseCount('customer_confirmation_emails', 0);
+        Http::assertNothingSent();
+    }
+
+    #[TestWith([6500, 0, 0, 6500])]
+    #[TestWith([6501, 0, 0, 6501])]
+    #[TestWith([5372, 0, 21, 6500])]
+    #[TestWith([6000, 10, 21, 6534])]
+    public function test_checkout_accepts_the_minimum_with_tax_after_discounts(
+        int $price,
+        int $discount,
+        int $tax,
+        int $expectedTotal,
+    ): void {
+        $this->prepareStorefront();
+        if ($discount) {
+            Discount::factory()->create(['starts_at' => now()->subMinute(), 'data' => ['percentage' => $discount]]);
+        }
+        $rate = TaxRate::factory()->create(['tax_zone_id' => TaxZone::getDefault()->id]);
+        TaxRateAmount::factory()->create([
+            'tax_rate_id' => $rate->id, 'tax_class_id' => TaxClass::getDefault()->id, 'percentage' => $tax,
+        ]);
+        $variant = $this->variant(price: $price);
+        $variant->update(['shippable' => false]);
+        CartSession::manager()->add($variant)->setBillingAddress($this->address());
+
+        Livewire::test(CheckoutPage::class)->call('checkout')->assertHasNoErrors()
+            ->assertRedirect(route('checkout-success.view'));
+
+        $this->assertSame($expectedTotal, Order::query()->sole()->total->value);
+    }
+
+    public function test_resuming_a_draft_rechecks_the_minimum_after_the_cart_has_changed(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant(price: 4000);
+        $variant->update(['shippable' => false]);
+        $cart = CartSession::manager()->add($variant, 2);
+        $cart->setBillingAddress($this->address());
+        $draft = $cart->createOrder();
+        $checkout = Livewire::test(CheckoutPage::class);
+        $cart->updateLine($cart->lines->sole()->id, 1);
+
+        $checkout->call('checkout')->assertHasErrors('checkout')->assertSee('Te faltan €25.00');
+
+        $this->assertNull($draft->fresh()->placed_at);
+        $this->assertSame(8000, $draft->fresh()->total->value);
+        $this->assertDatabaseCount('lunar_transactions', 0);
     }
 
     public function test_cart_cannot_update_another_sessions_line(): void
@@ -2307,7 +2427,7 @@ class StorefrontTest extends TestCase
             'priceable_type' => $rate->getMorphClass(), 'priceable_id' => $rate->id,
             'currency_id' => Currency::getDefault()->id, 'price' => 500, 'min_quantity' => 1,
         ]);
-        CartSession::manager()->add($this->variant());
+        CartSession::manager()->add($this->variant(price: 6500));
 
         Livewire::test(CheckoutPage::class)
             ->set('shipping', $this->address())->call('saveAddress', 'shipping')
@@ -2319,7 +2439,7 @@ class StorefrontTest extends TestCase
             ->call('checkout')->assertHasNoErrors()
             ->assertRedirect(route('checkout-success.view'));
 
-        $this->assertSame(2500, Order::query()->sole()->total->value);
+        $this->assertSame(7000, Order::query()->sole()->total->value);
     }
 
     public function test_shipping_configuration_routes_require_login(): void
@@ -2348,7 +2468,7 @@ class StorefrontTest extends TestCase
             'services.stripe.webhook_secret' => null,
         ]);
         Mail::fake();
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         CartSession::manager()->add($variant);
         ShippingManifest::addOption(new ShippingOption(
             name: 'Existing delivery',
@@ -2373,7 +2493,7 @@ class StorefrontTest extends TestCase
         $this->assertSame('bank-transfer', data_get($order->meta, 'payment_method'));
         $this->assertSame('ES00 0000 0000 0000 0000 0000', data_get($order->meta, 'bank_transfer.iban'));
         $this->assertNotNull($order->placed_at);
-        $this->assertSame(2500, $order->total->value);
+        $this->assertSame(7000, $order->total->value);
         $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'order', 'sent_at' => null]);
         $this->assertDatabaseHas('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'admin-order', 'sent_at' => null]);
         $this->assertDatabaseMissing('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'payment']);
@@ -2421,7 +2541,7 @@ class StorefrontTest extends TestCase
     public function test_digital_order_does_not_require_shipping(): void
     {
         $this->prepareStorefront();
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         CartSession::manager()->add($variant);
 
@@ -2457,7 +2577,7 @@ class StorefrontTest extends TestCase
         $this->assertNotNull($order->placed_at);
         $this->assertSame('stripe', data_get($order->meta, 'payment_method'));
         $this->assertSame('cs_test_checkout', data_get($order->meta, 'stripe.checkout_session_id'));
-        $this->assertSame(2000, $order->total->value);
+        $this->assertSame(6500, $order->total->value);
         $this->assertSame($order->id, session('storefront.order_id'));
 
         Http::assertSent(function (Request $request) use ($order): bool {
@@ -2470,7 +2590,7 @@ class StorefrontTest extends TestCase
                 && ($data['allowed_payment_method_types'] ?? null) === ['card']
                 && ! array_key_exists('payment_method_types', $data)
                 && $data['line_items'][0]['price_data']['currency'] === 'eur'
-                && (int) $data['line_items'][0]['price_data']['unit_amount'] === 2000
+                && (int) $data['line_items'][0]['price_data']['unit_amount'] === 6500
                 && $data['metadata']['order_id'] === (string) $order->id;
         });
     }
@@ -2490,7 +2610,7 @@ class StorefrontTest extends TestCase
                     'mode' => 'payment',
                     'payment_status' => 'paid',
                     'livemode' => false,
-                    'amount_total' => 2000,
+                    'amount_total' => 6500,
                     'currency' => 'eur',
                     'payment_intent' => 'pi_test_checkout',
                     'metadata' => ['order_id' => (string) $order->id],
@@ -2507,11 +2627,11 @@ class StorefrontTest extends TestCase
         $this->assertDatabaseCount('lunar_transactions', 0);
         $this->assertDatabaseMissing('customer_confirmation_emails', ['order_id' => $order->id, 'type' => 'payment']);
 
-        $event['data']['object']['amount_total'] = 1999;
+        $event['data']['object']['amount_total'] = 6499;
         $this->postStripeWebhook(json_encode($event, JSON_THROW_ON_ERROR))->assertStatus(400);
         $this->assertSame('awaiting-payment', $order->fresh()->status);
 
-        $event['data']['object']['amount_total'] = 2000;
+        $event['data']['object']['amount_total'] = 6500;
         $payload = json_encode($event, JSON_THROW_ON_ERROR);
         $order->update(['status' => 'dispatched']);
         $this->postStripeWebhook($payload)->assertNoContent();
@@ -2534,7 +2654,7 @@ class StorefrontTest extends TestCase
             'driver' => 'stripe',
             'reference' => 'pi_test_checkout',
             'type' => 'capture',
-            'amount' => 2000,
+            'amount' => 6500,
             'success' => true,
         ]);
         $this->get('/checkout/success')->assertOk()->assertSee('Pago recibido');
@@ -2588,7 +2708,7 @@ class StorefrontTest extends TestCase
     public function test_resuming_a_draft_uses_the_current_cart_quantities_and_totals(): void
     {
         $this->prepareStorefront();
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         $cart = CartSession::manager()->add($variant);
         $cart->setBillingAddress($this->address());
@@ -2598,7 +2718,7 @@ class StorefrontTest extends TestCase
         Livewire::test(CheckoutPage::class)->call('checkout')->assertHasNoErrors();
 
         $this->assertDatabaseCount('lunar_orders', 1);
-        $this->assertSame(6000, $draft->fresh()->total->value);
+        $this->assertSame(19500, $draft->fresh()->total->value);
         $this->assertDatabaseHas('lunar_order_lines', ['order_id' => $draft->id, 'quantity' => 3]);
     }
 
@@ -2650,7 +2770,7 @@ class StorefrontTest extends TestCase
             ]),
         ]);
 
-        $variant = $this->variant();
+        $variant = $this->variant(price: 6500);
         $variant->update(['shippable' => false]);
         CartSession::manager()->add($variant);
 
@@ -2681,7 +2801,7 @@ class StorefrontTest extends TestCase
         ], $payload);
     }
 
-    private function variant(string $name = 'Running shoes'): ProductVariant
+    private function variant(string $name = 'Running shoes', int $price = 2000): ProductVariant
     {
         $product = Product::factory()->create(['attribute_data' => [
             'name' => new Text($name), 'description' => new Text('Sports equipment'),
@@ -2696,7 +2816,7 @@ class StorefrontTest extends TestCase
             'priceable_type' => $variant->getMorphClass(),
             'priceable_id' => $variant->id,
             'currency_id' => Currency::getDefault()->id,
-            'price' => 2000,
+            'price' => $price,
             'min_quantity' => 1,
         ]);
 

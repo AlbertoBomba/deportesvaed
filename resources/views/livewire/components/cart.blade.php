@@ -56,7 +56,12 @@
                 <div class="border-t border-ink/10 bg-white px-5 py-5 sm:px-7">
                     <dl class="flex items-baseline justify-between gap-4"><dt class="font-bold">Subtotal</dt><dd class="text-3xl font-black tabular-nums" wire:loading.class="opacity-50" wire:target="updateLines, removeLine">{{ $this->cart->subTotal->formatted() }}</dd></dl>
                     <p class="mt-1 text-xs text-muted">Envío e impuestos calculados al finalizar la compra.</p>
-                    <a class="button-primary mt-4 min-h-14 w-full text-base" href="{{ route('checkout.view') }}" wire:navigate>Finalizar compra <x-store-icon /></a>
+                    @if ($minimumOrderRemaining->value > 0)
+                        <p class="mt-3 text-sm font-bold text-accent" role="status">Te faltan {{ $minimumOrderRemaining->formatted() }} en productos para poder comprar (IVA incluido, tras descuentos y sin envío).</p>
+                        <button class="button-primary mt-4 min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-50" type="button" disabled>Finalizar compra <x-store-icon /></button>
+                    @else
+                        <a class="button-primary mt-4 min-h-14 w-full text-base" href="{{ route('checkout.view') }}" wire:navigate>Finalizar compra <x-store-icon /></a>
+                    @endif
                     <a class="mt-3 flex min-h-11 items-center justify-center text-sm font-semibold underline underline-offset-4 hover:text-accent" href="{{ route('search.view') }}" wire:navigate>Seguir comprando</a>
                 </div>
             @else

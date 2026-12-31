@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Components;
 
+use App\Support\MinimumOrder;
 use App\Support\ProductPersonalization;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -134,6 +135,8 @@ class Cart extends Component
 
     public function render(): View
     {
-        return view('livewire.components.cart');
+        return view('livewire.components.cart', [
+            'minimumOrderRemaining' => MinimumOrder::remaining($this->cart),
+        ]);
     }
 }

@@ -55,7 +55,7 @@
     @endif
 
     <div class="grid items-start gap-8 lg:grid-cols-12 xl:gap-10">
-        <aside class="min-w-0 space-y-6 lg:sticky lg:top-6 lg:order-2 lg:col-span-5 xl:col-span-4" aria-labelledby="quote-lineup">
+        <aside class="min-w-0 space-y-6 lg:sticky lg:top-[var(--store-sticky-offset)] lg:order-2 lg:col-span-5 xl:col-span-4" aria-labelledby="quote-lineup">
             <section class="overflow-hidden rounded-2xl border border-ink/10 bg-white">
                 <div class="panel-header">
                     <h2 id="quote-lineup" class="text-lg font-black whitespace-nowrap uppercase italic">La equipación</h2>
@@ -192,7 +192,7 @@
             @endif
 
             @if ($quote->status === 'quoted')
-                <form id="aceptar" method="POST" action="{{ route('design-quotes.accept', ['quotation' => $quote->token]) }}" class="scroll-mt-6 space-y-6"
+                <form id="aceptar" method="POST" action="{{ route('design-quotes.accept', ['quotation' => $quote->token]) }}" class="scroll-mt-[var(--store-sticky-offset)] space-y-6"
                     x-data="{
                         paymentMethod: @js(old('payment_method', 'bank-transfer')),
                         players: @js(preg_split('/\R/u', old('participants') ?? $quote->name."\n")).map((name, id) => ({ id, name })),

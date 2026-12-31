@@ -4,7 +4,7 @@
         && str_starts_with((string) config('services.stripe.webhook_secret'), 'whsec_');
 @endphp
 
-<div class="checkout-panel scroll-mt-6" data-checkout-step="{{ $step }}">
+<div class="checkout-panel scroll-mt-[var(--store-sticky-offset)]" data-checkout-step="{{ $step }}">
     <div class="px-6 pt-6 pb-1 last:pb-6 sm:px-8">
         <h2 class="panel-title flex items-center gap-4"><x-player-shirt :number="$step" :active="$currentStep >= $step" /> Confirmación y pago</h2>
     </div>
@@ -44,8 +44,11 @@
                     Te redirigiremos a Stripe para completar el pago. El pedido se confirmará cuando Stripe notifique el pago.
                 </p>
             @endif
-            <button class="button-primary min-h-14 w-full text-base"
-                    type="submit" wire:loading.attr="disabled" wire:target="checkout">
+            @if ($minimumOrderRemaining->value > 0)
+                <p class="text-sm font-bold text-accent" role="status">Te faltan {{ $minimumOrderRemaining->formatted() }} en productos para poder comprar (IVA incluido, tras descuentos y sin envío).</p>
+            @endif
+            <button class="button-primary min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-50"
+                    type="submit" wire:loading.attr="disabled" wire:target="checkout" @disabled($minimumOrderRemaining->value > 0)>
                 <span wire:loading.remove wire:target="checkout">
                     {{ $paymentMethod === 'stripe' ? 'Pagar con tarjeta' : 'Confirmar pedido' }}
                 </span>

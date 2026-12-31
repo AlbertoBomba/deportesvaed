@@ -5,7 +5,7 @@
     <x-slot:description><p>{{ $description }}</p></x-slot:description>
 </x-page-hero>
 <div class="store-container grid items-start gap-8 py-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:py-12 xl:gap-10">
-    <nav class="checkout-panel lg:sticky lg:top-6" aria-label="Páginas legales">
+    <nav class="checkout-panel lg:sticky lg:top-[var(--store-sticky-offset)]" aria-label="Páginas legales">
         <p class="panel-header text-lg font-black uppercase italic">Reglas del juego</p>
         <ul class="p-3">
             @foreach ([

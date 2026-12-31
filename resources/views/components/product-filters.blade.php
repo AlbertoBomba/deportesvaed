@@ -1,6 +1,6 @@
 @props(['brands', 'optionGroups', 'hasActiveFilters'])
 
-<aside {{ $attributes->merge(['class' => 'overflow-hidden rounded-2xl border border-ink/10 bg-white lg:sticky lg:top-6']) }} x-data="{ open: false }" aria-label="Filtros">
+<aside {{ $attributes->merge(['class' => 'overflow-hidden rounded-2xl border border-ink/10 bg-white lg:sticky lg:top-[var(--store-sticky-offset)]']) }} x-data="{ open: false }" aria-label="Filtros">
     <div class="panel-header hidden lg:flex"><span class="text-lg font-black uppercase italic">Filtros</span><x-store-icon name="filter" /></div>
     <button type="button" class="flex min-h-14 w-full items-center justify-between gap-3 bg-ink px-5 text-white lg:hidden" x-on:click="open = !open" x-bind:aria-expanded="open" aria-controls="category-filters">
         <span class="text-lg font-black uppercase italic">Filtros</span><x-store-icon name="filter" />

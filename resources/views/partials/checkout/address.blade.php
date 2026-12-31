@@ -5,7 +5,7 @@
         'city' => 'address-level2', 'state' => 'address-level1', 'postcode' => 'postal-code',
     ];
 @endphp
-<form wire:submit="saveAddress('{{ $type }}')" class="checkout-panel scroll-mt-6" data-checkout-step="{{ $step }}">
+<form wire:submit="saveAddress('{{ $type }}')" class="checkout-panel scroll-mt-[var(--store-sticky-offset)]" data-checkout-step="{{ $step }}">
     <div class="flex flex-wrap items-center justify-between gap-4 px-6 pt-6 pb-1 last:pb-6 sm:px-8">
         <h2 class="panel-title flex items-center gap-4"><x-player-shirt :number="$step" :active="$currentStep >= $step" />{{ $type === 'shipping' ? 'Dirección de envío' : 'Datos de facturación' }}</h2>
         @if ($type === 'shipping' && $step === $currentStep)

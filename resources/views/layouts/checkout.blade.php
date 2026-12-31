@@ -39,7 +39,7 @@
             <a class="flex min-h-11 items-center gap-2 text-sm font-bold hover:text-accent" href="{{ route('search.view') }}" wire:navigate><span class="max-sm:hidden">Seguir comprando</span><span class="sm:hidden">Tienda</span> <x-store-icon class="size-4" /></a>
         </div>
     </header>
-
+    @livewire('components.minimum-order-bar')
 
     <main id="contenido" tabindex="-1">
         {{ $slot }}

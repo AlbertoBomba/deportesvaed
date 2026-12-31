@@ -7,7 +7,7 @@
 
     <div class="grid items-start gap-8 lg:grid-cols-12 xl:gap-12">
         {{-- COLUMNA IZQUIERDA: Galería de imágenes --}}
-        <div class="min-w-0 lg:sticky lg:top-6 lg:col-span-6 2xl:col-span-7" x-data="{ activeImage: @js($this->image?->getAvailableUrl(['large', 'medium'])) }" wire:key="gallery_{{ $this->variant?->id ?? 'unavailable' }}">
+        <div class="min-w-0 lg:sticky lg:top-[var(--store-sticky-offset)] lg:col-span-6 2xl:col-span-7" x-data="{ activeImage: @js($this->image?->getAvailableUrl(['large', 'medium'])) }" wire:key="gallery_{{ $this->variant?->id ?? 'unavailable' }}">
             <div class="relative isolate flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-[#eeeee8] lg:aspect-auto lg:h-[min(78vh,56rem)]">
                 <span class="absolute inset-y-0 -right-16 -z-10 w-40 -skew-x-12 bg-accent/20" aria-hidden="true"></span>
                 @if ($this->image)
