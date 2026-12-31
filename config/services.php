@@ -49,6 +49,10 @@ return [
 
     'quote_alert_email' => env('QUOTE_ALERT_EMAIL'),
 
+    'quote_notification_email' => env('QUOTE_NOTIFICATION_EMAIL', 'gestion@vaed.es'),
+
+    'contact_email' => env('CONTACT_EMAIL', 'gestion@vaed.es'),
+
     'shared_payment_alert_email' => env('SHARED_PAYMENT_ALERT_EMAIL', 'gestion@vaed.es'),
 
     'order_notification_email' => env('ORDER_NOTIFICATION_EMAIL', 'gestion@vaed.es'),

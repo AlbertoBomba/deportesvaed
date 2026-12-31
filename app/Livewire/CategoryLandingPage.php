@@ -70,6 +70,11 @@ class CategoryLandingPage extends Component
     #[Locked]
     public string $category;
 
+    public static function imageFor(string $category): ?string
+    {
+        return isset(self::CATEGORIES[$category]) ? asset(self::CATEGORIES[$category]['image']) : null;
+    }
+
     public function mount(string $category): void
     {
         abort_unless(isset(self::CATEGORIES[$category]), 404);

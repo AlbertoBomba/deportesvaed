@@ -6,6 +6,7 @@ use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
 use App\Mail\OrderStatusMail;
 use App\Mail\QuotePaymentReviewMail;
+use App\Mail\QuoteRequestAdminMail;
 use App\Mail\SharedQuoteUpdateMail;
 use App\Models\DesignQuote;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,10 @@ class OrderConfirmationEmails
 
     public function recordQuoteRequest(DesignQuote $quote): void
     {
-        $this->recordQuote($quote, 'quote-request');
+        DB::transaction(function () use ($quote): void {
+            $this->recordQuote($quote, 'quote-request');
+            $this->recordQuote($quote, 'admin-quote-request');
+        });
     }
 
     public function recordQuotePayment(DesignQuote $quote): void
@@ -191,7 +195,15 @@ class OrderConfirmationEmails
                 return;
             }
 
-            if ($email->type === 'quote-request') {
+            if ($email->type === 'admin-quote-request') {
+                $quote = DesignQuote::query()->findOrFail($email->design_quote_id);
+                $recipient = config('services.quote_notification_email');
+                if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                    throw new RuntimeException('La dirección de notificación de presupuestos no está configurada correctamente.');
+                }
+                app(QuoteMailDelivery::class)->ensureConfigured();
+                Mail::to($recipient)->send(new QuoteRequestAdminMail($quote));
+            } elseif ($email->type === 'quote-request') {
                 $quote = DesignQuote::query()->lockForUpdate()->findOrFail($email->design_quote_id);
                 if (! in_array($quote->status, ['requested', 'reviewing'], true) || $quote->emailed_at !== null) {
                     DB::table('customer_confirmation_emails')->where('id', $id)->update([

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CaseStudy;
 use App\Support\StorefrontCatalog;
 use Illuminate\Http\Response;
 
@@ -11,6 +12,9 @@ class SitemapController extends Controller
     {
         $urls = [
             ['loc' => route('home'), 'priority' => '1.0', 'changefreq' => 'daily'],
+            ['loc' => route('about.view'), 'priority' => '0.6', 'changefreq' => 'monthly'],
+            ['loc' => route('contact.view'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+            ['loc' => route('case-studies.index'), 'priority' => '0.7', 'changefreq' => 'weekly'],
             ['loc' => route('category.view', 'futbol'), 'priority' => '0.8', 'changefreq' => 'weekly'],
             ['loc' => route('category.view', 'padel'), 'priority' => '0.8', 'changefreq' => 'weekly'],
             ['loc' => route('category.view', 'atletismo'), 'priority' => '0.8', 'changefreq' => 'weekly'],
@@ -26,6 +30,15 @@ class SitemapController extends Controller
             ['loc' => route('shipping-policy.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
             ['loc' => route('returns.view'), 'priority' => '0.3', 'changefreq' => 'yearly'],
         ];
+
+        foreach (CaseStudy::query()->published()->select(['id', 'slug', 'updated_at'])->lazyById() as $post) {
+            $urls[] = [
+                'loc' => route('case-studies.show', $post->slug),
+                'lastmod' => $post->updated_at?->toAtomString(),
+                'priority' => '0.7',
+                'changefreq' => 'monthly',
+            ];
+        }
 
         foreach (StorefrontCatalog::collections()->get() as $collection) {
             $urls[] = [

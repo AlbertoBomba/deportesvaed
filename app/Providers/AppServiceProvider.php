@@ -3,9 +3,11 @@
 namespace App\Providers;
 
 use App\Observers\OrderConfirmationObserver;
+use App\Support\CaseStudyResource;
 use App\Support\DesignQuoteResource;
 use App\Support\JimSportsProductsExtension;
 use App\Support\JimSportsProductStatusExtension;
+use App\Support\NewsletterSubscriptionResource;
 use App\Support\OrderPersonalizationExtension;
 use App\Support\OrderStatusEmails;
 use App\Support\ProductVariantsExtension;
@@ -47,7 +49,9 @@ class AppServiceProvider extends ServiceProvider
             ManageProductPricing::class => VariantProfitExtension::class,
             ManageVariantPricing::class => VariantProfitExtension::class,
         ])
-            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make())->resources([DesignQuoteResource::class])->databaseNotifications())->register();
+            ->panel(fn (Panel $panel) => $panel->plugin(ShippingPlugin::make())->resources([
+                DesignQuoteResource::class, CaseStudyResource::class, NewsletterSubscriptionResource::class,
+            ])->databaseNotifications())->register();
     }
 
     /**

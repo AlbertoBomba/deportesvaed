@@ -19,9 +19,12 @@
                     <li><strong>Pedidos:</strong> nombre, apellidos, dirección de envío y facturación, correo electrónico y, si se facilita, teléfono; para tramitar el pedido, cobrarlo, entregarlo y atender incidencias. Base: ejecución del contrato y obligaciones legales.</li>
                     <li><strong>Presupuestos personalizados:</strong> nombre, teléfono, correo, descripción del encargo, tallas, unidades e imágenes que se envíen; para preparar y gestionar el presupuesto solicitado. Base: medidas precontractuales solicitadas por la persona interesada.</li>
                     <li><strong>Atención y obligaciones contables/fiscales:</strong> los datos necesarios para responder consultas y cumplir las obligaciones legales aplicables. Base: relación contractual, medidas precontractuales u obligación legal, según el caso.</li>
+                    <li><strong>Formulario de contacto:</strong> nombre, correo electrónico y mensaje para responder a la consulta. Los mensajes se remiten a gestion@vaed.es.</li>
+                    <li><strong>Newsletter:</strong> solo si marcas voluntariamente su casilla, guardamos tu nombre, correo y fecha de consentimiento para gestionar la suscripción a novedades y comunicaciones comerciales. Base: consentimiento, independiente del envío de una consulta. Puedes retirarlo en cualquier momento escribiendo a gestion@vaed.es. La suscripción se mantiene mientras no solicites la baja.</li>
                     <li><strong>Cookies técnicas:</strong> los datos técnicos estrictamente necesarios para mantener la sesión, la seguridad y el funcionamiento de la cesta y el proceso de compra.</li>
                 </ul>
                 <p>No se deben enviar datos especialmente protegidos ni imágenes de terceros sin autorización.</p>
+                <p>Los vídeos externos de los casos de éxito no se cargan hasta que pulsas «Cargar vídeo». Al hacerlo se establece conexión con YouTube o Vimeo, que aplican sus propias políticas de privacidad y cookies.</p>
             </section>
 
             <section class="space-y-3">

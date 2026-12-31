@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Components\AddToCart;
+use App\Mail\QuoteRequestAdminMail;
 use App\Models\DesignQuote;
 use App\Support\DesignQuoteMail;
 use App\Support\DesignQuoteResource;
@@ -419,6 +420,8 @@ class DesignQuoteTest extends TestCase
         Exceptions::fake();
         Mail::shouldReceive('to')->once()->with('ana@example.test')->andReturnSelf();
         Mail::shouldReceive('send')->once()->andThrow(new TransportException('SMTP unavailable'));
+        Mail::shouldReceive('to')->once()->with('gestion@vaed.es')->andReturnSelf();
+        Mail::shouldReceive('send')->once()->with(\Mockery::type(QuoteRequestAdminMail::class))->andReturnNull();
 
         $component = $this->requestForm($variant)
             ->set('designImages', [UploadedFile::fake()->image('design.png')])
@@ -484,11 +487,64 @@ class DesignQuoteTest extends TestCase
 
         $emails->sendPending();
 
-        Mail::assertNothingSent();
+        Mail::assertSent(QuoteRequestAdminMail::class, fn (QuoteRequestAdminMail $mail): bool => $mail->hasTo('gestion@vaed.es'));
+        Mail::assertNotSent(DesignQuoteMail::class);
         $this->assertDatabaseHas('customer_confirmation_emails', [
             'design_quote_id' => $quote->id, 'type' => 'quote-request', 'sent_at' => null,
         ]);
-        $this->assertNotNull(DB::table('customer_confirmation_emails')->where('design_quote_id', $quote->id)->value('cancelled_at'));
+        $this->assertNotNull(DB::table('customer_confirmation_emails')->where('design_quote_id', $quote->id)
+            ->where('type', 'quote-request')->value('cancelled_at'));
+    }
+
+    public function test_new_quote_requests_notify_management_once_even_if_the_customer_mail_has_already_been_sent(): void
+    {
+        $variant = $this->prepareProduct();
+        $quote = $this->quote($variant);
+        $emails = app(OrderConfirmationEmails::class);
+        Mail::fake();
+        $emails->recordQuoteRequest($quote);
+        $emails->recordQuoteRequest($quote);
+
+        $emails->sendPending();
+        $emails->sendPending();
+
+        Mail::assertSent(QuoteRequestAdminMail::class, function (QuoteRequestAdminMail $mail) use ($quote): bool {
+            $mail->assertSeeInHtml('Camiseta del equipo');
+            $mail->assertSeeInHtml('Gestionar presupuestos');
+
+            return $mail->hasTo('gestion@vaed.es') && $mail->quote->is($quote);
+        });
+        Mail::assertSentCount(2);
+        $this->assertDatabaseHas('customer_confirmation_emails', [
+            'design_quote_id' => $quote->id, 'type' => 'admin-quote-request', 'attempts' => 1,
+        ]);
+    }
+
+    public function test_failed_management_notifications_are_retried_without_blocking_the_customer_receipt(): void
+    {
+        $variant = $this->prepareProduct();
+        $quote = $this->quote($variant);
+        $emails = app(OrderConfirmationEmails::class);
+        config(['services.quote_notification_email' => 'invalid']);
+        Exceptions::fake();
+        Mail::fake();
+        $emails->recordQuoteRequest($quote);
+
+        $emails->sendPending();
+
+        Mail::assertSent(DesignQuoteMail::class);
+        Mail::assertNotSent(QuoteRequestAdminMail::class);
+        Exceptions::assertReported(\RuntimeException::class);
+        $this->assertDatabaseHas('customer_confirmation_emails', [
+            'design_quote_id' => $quote->id, 'type' => 'admin-quote-request', 'sent_at' => null, 'attempts' => 1,
+        ]);
+        config(['services.quote_notification_email' => 'gestion@vaed.es']);
+        $this->travel(5)->minutes();
+        $emails->sendPending();
+        $emails->sendPending();
+
+        Mail::assertSent(QuoteRequestAdminMail::class, fn (QuoteRequestAdminMail $mail): bool => $mail->hasTo('gestion@vaed.es'));
+        Mail::assertSentCount(2);
     }
 
     public function test_only_the_latest_pending_quote_revision_is_sent(): void

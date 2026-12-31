@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CaseStudyController;
 use App\Http\Controllers\DesignQuoteController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
@@ -7,6 +8,7 @@ use App\Livewire\CategoryLandingPage;
 use App\Livewire\CheckoutPage;
 use App\Livewire\CheckoutSuccessPage;
 use App\Livewire\CollectionPage;
+use App\Livewire\ContactPage;
 use App\Livewire\Home;
 use App\Livewire\ProductPage;
 use App\Livewire\SearchPage;
@@ -19,6 +21,10 @@ Route::get('/robots.txt', fn () => response(
 ));
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 Route::get('/', Home::class)->name('home');
+Route::view('/quien-es-vaed', 'pages.about')->name('about.view');
+Route::get('/casos-de-exito', [CaseStudyController::class, 'index'])->name('case-studies.index');
+Route::get('/casos-de-exito/{caseStudy:slug}', [CaseStudyController::class, 'show'])->name('case-studies.show');
+Route::get('/contacto', ContactPage::class)->name('contact.view');
 Route::get('/categorias/{category}', CategoryLandingPage::class)->name('category.view');
 Route::get('/collections/{slug}', CollectionPage::class)->name('collection.view');
 Route::get('/products/{slug}', ProductPage::class)->name('product.view');
