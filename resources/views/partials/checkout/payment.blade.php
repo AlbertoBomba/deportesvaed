@@ -48,7 +48,7 @@
                 <p class="text-sm font-bold text-accent" role="status">Te faltan {{ $minimumOrderRemaining->formatted() }} en productos para poder comprar (IVA incluido, tras descuentos y sin envío).</p>
             @endif
             <button class="button-primary min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-50"
-                    type="submit" wire:loading.attr="disabled" wire:target="checkout" @disabled($minimumOrderRemaining->value > 0)>
+                    type="submit" wire:loading.attr="disabled" wire:target="checkout" @disabled($minimumOrderRemaining->value > 0 || ! $stockIsAvailable)>
                 <span wire:loading.remove wire:target="checkout">
                     {{ $paymentMethod === 'stripe' ? 'Pagar con tarjeta' : 'Confirmar pedido' }}
                 </span>

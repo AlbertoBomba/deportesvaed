@@ -550,7 +550,27 @@ class AddToCart extends Component
         ];
     }
 
-    public function addToCart(bool $checkout = false): void
+    public function getRequiresQuoteProperty(): bool
+    {
+        if (! $this->selectionSummary) {
+            return false;
+        }
+
+        $quantities = $this->multipleGarments
+            ? collect($this->garments)->countBy('variant')
+            : collect([$this->purchasable->id => (int) $this->quantity]);
+        $lines = CartSession::current(calculate: false)?->lines ?? collect();
+
+        return $this->availableVariants->contains(function (ProductVariant $variant) use ($quantities, $lines): bool {
+            $quantity = $quantities->get($variant->id, 0);
+            $existingQuantity = $lines->where('purchasable_type', $variant->getMorphClass())
+                ->where('purchasable_id', $variant->id)->sum('quantity');
+
+            return $quantity > 0 && ! $variant->canBeFulfilledAtQuantity($existingQuantity + $quantity);
+        });
+    }
+
+    public function addToCart(bool $checkout = false, bool $forQuote = false): void
     {
         $this->showErrorSummary = true;
         if ($this->designMode) {
@@ -608,7 +628,7 @@ class AddToCart extends Component
                 return;
             }
 
-            if (! $variant->canBeFulfilledAtQuantity($existingQuantity + $quantity)) {
+            if (! $forQuote && ! $variant->canBeFulfilledAtQuantity($existingQuantity + $quantity)) {
                 $this->addError($errorField, 'No hay existencias suficientes para todas las unidades de esta talla.');
 
                 return;
@@ -618,7 +638,7 @@ class AddToCart extends Component
         $storedFiles = [];
 
         try {
-            DB::transaction(function () use ($cart, $validated, $garments, $variants, &$storedFiles): void {
+            DB::transaction(function () use ($cart, $validated, $garments, $variants, $forQuote, &$storedFiles): void {
                 foreach ($garments as $garment) {
                     $options = [];
 
@@ -649,6 +669,9 @@ class AddToCart extends Component
                         'notes' => $notes,
                         'no_returns_accepted' => $options ? true : null,
                     ], fn ($value): bool => $value !== null)] : [];
+                    if ($forQuote) {
+                        $meta['quote_only'] = true;
+                    }
                     $cart->add($variants->get($garment['variant']), $garment['quantity'] ?? 1, $meta);
                 }
             });
@@ -664,7 +687,7 @@ class AddToCart extends Component
         }
         $this->reset(['selection', 'playerName', 'playerNumber', 'images', 'personalizationNotes', 'acceptsNoReturns', 'multipleGarments', 'garments']);
         $this->dispatch('add-to-cart');
-        $this->redirectRoute($checkout ? 'checkout.view' : 'search.view', navigate: true);
+        $this->redirectRoute($checkout && ! $forQuote ? 'checkout.view' : 'search.view', navigate: true);
     }
 
     private function cleanupStoredFiles(array $storedFiles): void

@@ -345,6 +345,7 @@ class CheckoutPage extends Component
         return view('livewire.checkout-page', [
             'cart' => $this->cart,
             'minimumOrderRemaining' => MinimumOrder::remaining($this->cart),
+            'stockIsAvailable' => ! $this->cart || ProductPersonalization::stockIsAvailable($this->cart),
         ])
             ->layout('layouts.checkout');
     }

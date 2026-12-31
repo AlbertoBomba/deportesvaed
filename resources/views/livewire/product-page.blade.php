@@ -83,14 +83,9 @@
                 @if ($this->variant)
                     @if (\App\Support\ProductPersonalization::available($this->product))
                         <livewire:components.add-to-cart :purchasable="$this->product->variants->first()" :wire:key="'personalizable-'.$this->product->id" />
-                    @elseif ($this->variant->canBeFulfilledAtQuantity(1))
+                    @else
                         <livewire:components.add-to-cart :purchasable="$this->variant" :wire:key="$this->variant->id" />
                     @endif
-                    @unless ($this->variant->canBeFulfilledAtQuantity(1))
-                        <div class="mt-5">
-                            <livewire:components.quote-request :purchasable="$this->variant" :wire:key="'out-of-stock-quote-'.$this->variant->id" />
-                        </div>
-                    @endunless
                 @else
                     <p class="rounded-xl bg-orange-50 p-4 text-sm text-orange-900" role="status">Esta combinación no está disponible.</p>
                 @endif

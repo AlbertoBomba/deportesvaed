@@ -49,6 +49,7 @@ use Lunar\Admin\Filament\Resources\ProductVariantResource\Pages\ManageVariantPri
 use Lunar\Admin\Models\Staff;
 use Lunar\DataTypes\Price as PriceValue;
 use Lunar\DataTypes\ShippingOption;
+use Lunar\Exceptions\Carts\CartException;
 use Lunar\Facades\CartSession;
 use Lunar\Facades\ShippingManifest;
 use Lunar\FieldTypes\Text;
@@ -2143,12 +2144,15 @@ class StorefrontTest extends TestCase
     #[TestWith([0])]
     #[TestWith([1.5])]
     #[TestWith([10001])]
-    public function test_invalid_cart_quantities_are_rejected(int|float $quantity): void
+    #[TestWith([0, true])]
+    #[TestWith([1.5, true])]
+    #[TestWith([10001, true])]
+    public function test_invalid_cart_quantities_are_rejected(int|float $quantity, bool $forQuote = false): void
     {
         $this->prepareStorefront();
 
         Livewire::test(AddToCart::class, ['purchasable' => $this->variant()])
-            ->set('quantity', $quantity)->call('addToCart')->assertHasErrors('quantity');
+            ->set('quantity', $quantity)->call('addToCart', false, $forQuote)->assertHasErrors('quantity');
         $this->assertDatabaseCount('lunar_cart_lines', 0);
     }
 
@@ -2306,7 +2310,7 @@ class StorefrontTest extends TestCase
         $variant->update(['stock' => 0]);
         $this->get(route('search.view'))->assertOk()->assertSee('Pedir presupuesto');
         $this->get(route('product.view', $variant->product->defaultUrl->slug))->assertOk()
-            ->assertSee('Pedir presupuesto de este producto')->assertDontSee('Tramitar compra');
+            ->assertSee('Añadir al carrito para presupuesto')->assertDontSee('Tramitar compra');
 
         Livewire::test(QuoteRequest::class, ['purchasable' => $variant])
             ->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
@@ -2337,6 +2341,113 @@ class StorefrontTest extends TestCase
             ->assertSee('Introduce entre 1 y 10000 unidades.');
 
         $this->assertDatabaseCount('design_quotes', 0);
+    }
+
+    public function test_out_of_stock_products_can_join_a_cart_and_the_quote_minimum_applies_to_the_combined_total(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant('Sold out jersey');
+        $variant->update(['stock' => 0]);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant])
+            ->call('addToCart', false, true)->assertHasNoErrors()->assertDispatched('add-to-cart')
+            ->assertRedirect(route('search.view'));
+        CartSession::manager()->add($this->variant('Available shorts', 2500));
+        $cart = CartSession::current();
+        $form = Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->call('requestQuote')->assertHasErrors('quoteRequest')->assertSee('Te faltan €20.00');
+        $this->assertDatabaseCount('design_quotes', 0);
+        $this->assertCount(2, $cart->fresh()->lines);
+
+        Livewire::test(CartComponent::class)->assertSee('Añadido para presupuesto')
+            ->set('lines.0.quantity', 2)->call('updateLines')->assertHasNoErrors()
+            ->assertSee('Puedes solicitar un presupuesto, pero no finalizar la compra.')
+            ->assertDontSee('href="'.route('checkout.view').'"', false);
+        $form->call('requestQuote')->assertHasNoErrors();
+
+        $quote = DesignQuote::query()->sole();
+        $form->assertRedirect($quote->customerUrl());
+        $this->assertSame(['Sold out jersey', 'Available shorts'], array_column($quote->garments, 'product_name'));
+        $this->assertSame([2, 1], array_column($quote->garments, 'quantity'));
+        $this->assertSame(0, $variant->fresh()->stock);
+        $this->assertCount(0, $cart->fresh()->lines);
+        $this->assertNull(CartSession::current());
+        $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    #[TestWith(['bank-transfer'])]
+    #[TestWith(['stripe'])]
+    public function test_quote_cart_quantities_above_stock_cannot_be_purchased(string $paymentMethod): void
+    {
+        $this->prepareStorefront();
+        config(['services.stripe.secret' => 'sk_test_quote', 'services.stripe.webhook_secret' => 'whsec_quote']);
+        Http::preventStrayRequests();
+        $variant = $this->variant();
+        $variant->update(['stock' => 1, 'shippable' => false]);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant])->set('quantity', 4)
+            ->assertSee('Añadir al carrito para presupuesto')->assertDontSee('Tramitar compra')
+            ->call('addToCart', true, true)->assertHasNoErrors()->assertRedirect(route('search.view'));
+        $this->assertSame(4, CartSession::current()->lines->sole()->quantity);
+        Livewire::test(CheckoutPage::class)->set('billing', $this->address())->call('saveAddress', 'billing')
+            ->set('paymentMethod', $paymentMethod)->call('checkout')->assertHasErrors('checkout');
+
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $this->assertDatabaseCount('design_quotes', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_creating_an_order_directly_cannot_bypass_quote_cart_stock_checks(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 0, 'shippable' => false]);
+        Livewire::test(AddToCart::class, ['purchasable' => $variant])->set('quantity', 4)
+            ->call('addToCart', false, true)->assertHasNoErrors();
+        $cart = CartSession::current()->setBillingAddress($this->address());
+
+        $this->assertFalse($cart->canCreateOrder());
+        $this->expectException(CartException::class);
+        $this->expectExceptionMessage('No hay existencias suficientes para comprar todas las unidades.');
+        $cart->createOrder();
+    }
+
+    public function test_adding_products_for_a_quote_cannot_bypass_storefront_visibility(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 0]);
+        $form = Livewire::test(AddToCart::class, ['purchasable' => $variant]);
+        $variant->product->update(['status' => 'draft']);
+
+        $form->call('addToCart', false, true)->assertNotFound();
+
+        $this->assertDatabaseCount('lunar_cart_lines', 0);
+        $this->assertDatabaseCount('design_quotes', 0);
+    }
+
+    public function test_out_of_stock_cart_quotes_preserve_each_garments_personalization(): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant(price: 3500);
+        $variant->update(['stock' => 0]);
+        $this->enablePersonalization($variant, ['back_name']);
+
+        Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+            ->set('selection', ['back_name'])->set('acceptsNoReturns', true)
+            ->set('garments.0.name', 'ANA')->call('addGarment')->set('garments.1.name', 'LUIS')
+            ->call('addToCart', false, true)->assertHasNoErrors();
+        Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->call('requestQuote')->assertHasNoErrors();
+
+        $quote = DesignQuote::query()->sole();
+        $this->assertSame(['ANA', 'LUIS'], array_map(
+            fn (array $garment): string => data_get($garment, 'personalization.options.back_name.value'),
+            $quote->garments,
+        ));
+        $this->assertSame([1, 1], array_column($quote->garments, 'quantity'));
+        $this->assertSame(0, $variant->fresh()->stock);
+        $this->assertDatabaseCount('lunar_orders', 0);
     }
 
     public function test_personalized_cart_quotes_keep_names_and_private_images_when_prices_are_edited_and_the_offer_is_accepted(): void

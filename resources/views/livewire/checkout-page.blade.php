@@ -15,6 +15,9 @@
         @endif
         @if ($cart && $cart->lines->isNotEmpty())
         <div class="mb-6 rounded-2xl border border-ink/10 bg-white p-5">
+            @unless ($stockIsAvailable)
+                <p class="mb-4 text-sm font-bold text-accent" role="status">Hay productos sin existencias suficientes. Puedes solicitar un presupuesto, pero no finalizar la compra.</p>
+            @endunless
             <livewire:components.quote-request wire:key="checkout-quote-request" />
         </div>
         <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 xl:gap-10">

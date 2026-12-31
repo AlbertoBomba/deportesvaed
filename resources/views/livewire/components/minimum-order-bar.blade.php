@@ -18,7 +18,7 @@
                 Pedido mínimo: <strong>{{ $minimum->formatted() }}</strong>.
                 Te faltan <strong>{{ $remaining->formatted() }}</strong> para poder comprar.
             @else
-                <strong>¡Pedido mínimo alcanzado!</strong> Ya puedes finalizar tu compra.
+                <strong>¡Pedido mínimo alcanzado!</strong> Ya tienes el importe necesario para comprar o solicitar presupuesto.
             @endif
             <span class="block text-[10px] text-white/75 sm:inline sm:text-xs">IVA incluido, tras descuentos y sin envío.</span>
         </p>

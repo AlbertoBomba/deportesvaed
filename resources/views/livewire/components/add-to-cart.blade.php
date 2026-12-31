@@ -261,14 +261,23 @@
                         <p class="mt-1 text-xs text-red-700">No se puede calcular el importe. Revisa las tallas y cantidades o contacta con la tienda.</p>
                     @endif
                 </div>
-                <div class="mt-4 grid gap-3 sm:grid-cols-2 @2xl:mt-0">
-                    <button type="button" class="button-secondary w-full" wire:click="addToCart(false)" wire:loading.attr="disabled" wire:target="addToCart" x-bind:disabled="Object.keys(pendingUploads).length > 0 || Object.keys(failedUploads).length > 0">
-                        <span wire:loading.remove wire:target="addToCart">Añadir y seguir comprando</span><span wire:loading wire:target="addToCart" role="status">Añadiendo…</span>
-                    </button>
-                    <button type="button" class="button-primary w-full" wire:click="addToCart(true)" wire:loading.attr="disabled" wire:target="addToCart" x-bind:disabled="Object.keys(pendingUploads).length > 0 || Object.keys(failedUploads).length > 0">
-                        <span wire:loading.remove wire:target="addToCart">Tramitar compra</span><span wire:loading wire:target="addToCart" role="status">Añadiendo…</span>
-                    </button>
-                </div>
+                @if ($this->requiresQuote)
+                    <div class="mt-4 grid gap-3 @2xl:mt-0">
+                        <p class="text-sm text-muted" role="status">No hay existencias suficientes para esta selección. Añádela al carrito para solicitar un presupuesto junto con otros productos. El mínimo de 65 € se comprueba al solicitarlo.</p>
+                        <button type="button" class="button-secondary w-full" wire:click="addToCart(false, true)" wire:loading.attr="disabled" wire:target="addToCart" x-bind:disabled="Object.keys(pendingUploads).length > 0 || Object.keys(failedUploads).length > 0">
+                            <span wire:loading.remove wire:target="addToCart">Añadir al carrito para presupuesto</span><span wire:loading wire:target="addToCart" role="status">Añadiendo…</span>
+                        </button>
+                    </div>
+                @else
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2 @2xl:mt-0">
+                        <button type="button" class="button-secondary w-full" wire:click="addToCart(false)" wire:loading.attr="disabled" wire:target="addToCart" x-bind:disabled="Object.keys(pendingUploads).length > 0 || Object.keys(failedUploads).length > 0">
+                            <span wire:loading.remove wire:target="addToCart">Añadir y seguir comprando</span><span wire:loading wire:target="addToCart" role="status">Añadiendo…</span>
+                        </button>
+                        <button type="button" class="button-primary w-full" wire:click="addToCart(true)" wire:loading.attr="disabled" wire:target="addToCart" x-bind:disabled="Object.keys(pendingUploads).length > 0 || Object.keys(failedUploads).length > 0">
+                            <span wire:loading.remove wire:target="addToCart">Tramitar compra</span><span wire:loading wire:target="addToCart" role="status">Añadiendo…</span>
+                        </button>
+                    </div>
+                @endif
             </div>
         </div>
         @error('quantity')<p class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror

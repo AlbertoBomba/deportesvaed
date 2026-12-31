@@ -30,6 +30,7 @@
                                             <button class="-mt-1.5 -mr-1 flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/5 hover:text-accent" type="button" wire:click="removeLine('{{ $line['id'] }}')" aria-label="Eliminar {{ $line['description'] }}"><x-store-icon name="trash" /></button>
                                         </div>
                                         @if ($line['options'])<p class="mt-1 text-sm text-muted">{{ $line['options'] }}</p>@endif
+                                        @if ($line['for_quote'])<p class="mt-1 text-xs font-bold text-accent">Añadido para presupuesto</p>@endif
                                         @foreach ($line['personalization'] as $detail)
                                             <p class="mt-1 text-xs text-muted">{{ $detail }}</p>
                                         @endforeach
@@ -58,6 +59,11 @@
                     <p class="mt-1 text-xs text-muted">Envío e impuestos calculados al finalizar la compra.</p>
                     @if ($minimumOrderRemaining->value > 0)
                         <p class="mt-3 text-sm font-bold text-accent" role="status">Te faltan {{ $minimumOrderRemaining->formatted() }} en productos para poder comprar (IVA incluido, tras descuentos y sin envío).</p>
+                    @endif
+                    @if (! $stockIsAvailable)
+                        <p class="mt-3 text-sm font-bold text-accent" role="status">Hay productos sin existencias suficientes. Puedes solicitar un presupuesto, pero no finalizar la compra.</p>
+                    @endif
+                    @if ($minimumOrderRemaining->value > 0 || ! $stockIsAvailable)
                         <button class="button-primary mt-4 min-h-14 w-full text-base disabled:cursor-not-allowed disabled:opacity-50" type="button" disabled>Finalizar compra <x-store-icon /></button>
                     @else
                         <a class="button-primary mt-4 min-h-14 w-full text-base" href="{{ route('checkout.view') }}" wire:navigate>Finalizar compra <x-store-icon /></a>

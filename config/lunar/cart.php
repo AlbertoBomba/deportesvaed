@@ -2,6 +2,8 @@
 
 use App\Pipelines\AddPersonalizationPrice;
 use App\Support\MinimumOrder;
+use App\Support\PurchaseStock;
+use App\Support\QuoteCartLineStock;
 use Lunar\Actions\Carts\AddAddress;
 use Lunar\Actions\Carts\AddOrUpdatePurchasable;
 use Lunar\Actions\Carts\CreateOrder;
@@ -24,7 +26,6 @@ use Lunar\Validation\Cart\ShippingOptionValidator;
 use Lunar\Validation\Cart\ValidateCartForOrderCreation;
 use Lunar\Validation\CartLine\CartLineAvailability;
 use Lunar\Validation\CartLine\CartLineQuantity;
-use Lunar\Validation\CartLine\CartLineStock;
 
 return [
     // Importe mínimo en céntimos: productos con IVA, tras descuentos y sin envío.
@@ -118,13 +119,13 @@ return [
 
         'add_to_cart' => [
             CartLineQuantity::class,
-            CartLineStock::class,
+            QuoteCartLineStock::class,
             CartLineAvailability::class,
         ],
 
         'update_cart_line' => [
             CartLineQuantity::class,
-            CartLineStock::class,
+            QuoteCartLineStock::class,
             CartLineAvailability::class,
         ],
 
@@ -136,6 +137,7 @@ return [
 
         'order_create' => [
             ValidateCartForOrderCreation::class,
+            PurchaseStock::class,
             MinimumOrder::class,
         ],
 

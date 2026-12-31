@@ -103,9 +103,11 @@ class ProductPersonalization
         return $summary;
     }
 
-    public static function stockIsAvailable(Cart $cart, array $quantities = []): bool
+    public static function stockIsAvailable(Cart $cart, array $quantities = [], bool $includeQuoteLines = true): bool
     {
-        $groups = $cart->lines->groupBy(fn ($line): string => $line->purchasable_type.':'.$line->purchasable_id);
+        $groups = $cart->lines
+            ->filter(fn ($line): bool => $includeQuoteLines || data_get($line->meta, 'quote_only') !== true)
+            ->groupBy(fn ($line): string => $line->purchasable_type.':'.$line->purchasable_id);
 
         foreach ($groups as $lines) {
             $quantity = $lines->sum(fn ($line): int => (int) ($quantities[$line->id] ?? $line->quantity));

@@ -69,7 +69,7 @@ class Cart extends Component
             return ['id' => (int) $line['id'], 'quantity' => (int) $line['quantity']];
         });
 
-        if (! ProductPersonalization::stockIsAvailable($cart, $lines->pluck('quantity', 'id')->all())) {
+        if (! ProductPersonalization::stockIsAvailable($cart, $lines->pluck('quantity', 'id')->all(), includeQuoteLines: false)) {
             $this->addError('cart', 'No hay existencias suficientes para todas las unidades de este producto.');
 
             return;
@@ -123,6 +123,7 @@ class Cart extends Component
                 'sub_total' => $line->subTotal->formatted(),
                 'unit_price' => $line->unitPrice->formatted(),
                 'personalization' => ProductPersonalization::summary(data_get($line->meta, 'personalization', [])),
+                'for_quote' => data_get($line->meta, 'quote_only') === true,
             ];
         })->toArray();
     }
@@ -137,6 +138,7 @@ class Cart extends Component
     {
         return view('livewire.components.cart', [
             'minimumOrderRemaining' => MinimumOrder::remaining($this->cart),
+            'stockIsAvailable' => ! $this->cart || ProductPersonalization::stockIsAvailable($this->cart),
         ]);
     }
 }
