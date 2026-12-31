@@ -26,6 +26,10 @@ function initializeScrollHero() {
     let targetTime = 0;
     let videoReady = false;
     let videoFailed = false;
+    let videoRequested = false;
+    let videoUnlocked = false;
+    let videoUrl = null;
+    const videoDownload = new AbortController();
 
     if (navigation) {
         navigation.classList.add('home-scroll-navigation');
@@ -40,6 +44,60 @@ function initializeScrollHero() {
             element.style.removeProperty('transform');
             element.style.removeProperty('pointer-events');
         });
+    }
+
+    async function loadVideo() {
+        videoRequested = true;
+
+        try {
+            // A fully downloaded file makes every seek instant and does not depend on range requests.
+            const response = await fetch(video.dataset.src, { signal: videoDownload.signal });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const file = await response.blob();
+
+            if (videoDownload.signal.aborted) {
+                return;
+            }
+
+            videoUrl = URL.createObjectURL(file);
+            video.src = videoUrl;
+        } catch {
+            if (videoDownload.signal.aborted) {
+                return;
+            }
+
+            video.src = video.dataset.src;
+        }
+
+        video.load();
+        unlockVideo();
+    }
+
+    // iOS ignores preload and paints no frames until playback has started once.
+    async function unlockVideo() {
+        if (videoUnlocked || !video.hasAttribute('src')) {
+            return;
+        }
+
+        video.muted = true;
+
+        try {
+            await video.play();
+        } catch {
+            // Low Power Mode blocks playback until the visitor touches the page, which retries this.
+            return;
+        }
+
+        video.pause();
+
+        if (!videoDownload.signal.aborted) {
+            videoUnlocked = true;
+            scheduleUpdate();
+        }
     }
 
     function seekVideo() {
@@ -57,9 +115,11 @@ function initializeScrollHero() {
         const bounds = hero.getBoundingClientRect();
         const stageHeight = stage.getBoundingClientRect().height;
         const isActive = hero.classList.contains('hero-scroll-active');
+        const stickyTop = isActive ? parseFloat(getComputedStyle(stage).top) || 0 : 0;
+        const scrolled = stickyTop - bounds.top;
 
         if (navigation) {
-            const fadeStart = isActive ? Math.min(stageHeight, window.innerHeight) : 0;
+            const fadeStart = isActive ? stickyTop + stageHeight : 0;
             const fadeDistance = Math.min(160, window.innerHeight * 0.25);
             let visibility = Math.max(0, Math.min(1, (fadeStart - bounds.bottom) / fadeDistance));
 
@@ -77,10 +137,10 @@ function initializeScrollHero() {
             return;
         }
 
-        scrollCue.style.opacity = Math.max(0, 1 - Math.max(0, -bounds.top) / 80);
+        scrollCue.style.opacity = Math.max(0, 1 - Math.max(0, scrolled) / 80);
 
         const distance = bounds.height - stageHeight;
-        const progress = distance > 0 ? Math.max(0, Math.min(1, -bounds.top / distance)) : 0;
+        const progress = distance > 0 ? Math.max(0, Math.min(1, scrolled / distance)) : 0;
 
         if (videoReady) {
             targetTime = Math.min(progress * video.duration, Math.max(0, video.duration - 0.001));
@@ -88,14 +148,16 @@ function initializeScrollHero() {
         }
 
         // On short screens the content is taller than the stage, so it moves up once the buttons are visible.
-        const overflow = Math.max(0, content.offsetHeight - stageHeight);
+        const visibleHeight = Math.min(stageHeight, window.innerHeight - stickyTop);
+        const overflow = Math.max(0, content.offsetHeight - visibleHeight);
         const pan = Math.max(0, Math.min(1, (progress - 0.56) / 0.28));
         content.style.transform = overflow > 0 ? `translateY(${-overflow * pan}px)` : '';
 
-        const zoomStrength = window.innerWidth < 640 ? 0.1 : 0.35;
+        const isMobile = window.innerWidth < 640;
+        const zoomStrength = isMobile ? 0.1 : 0.35;
 
         reveals.forEach((element) => {
-            const start = Number(element.dataset.heroReveal);
+            const start = Number((isMobile && element.dataset.heroRevealMobile) || element.dataset.heroReveal);
             const revealProgress = Math.max(0, Math.min(1, (progress - start) / 0.14));
             const visibility = Math.min(1, revealProgress / 0.35);
             const scale = 1 + zoomStrength * Math.sin(Math.PI * revealProgress);
@@ -122,6 +184,10 @@ function initializeScrollHero() {
 
         hero.classList.add('hero-scroll-active');
         scheduleUpdate();
+
+        if (!videoRequested) {
+            loadVideo();
+        }
     }
 
     function handleLoadedData() {
@@ -151,7 +217,9 @@ function initializeScrollHero() {
     navigation?.addEventListener('focusin', scheduleUpdate);
     navigation?.addEventListener('focusout', scheduleUpdate);
     window.addEventListener('scroll', scheduleUpdate, { passive: true });
-    window.addEventListener('resize', updateMotion);
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('touchend', unlockVideo, { passive: true });
+    window.addEventListener('click', unlockVideo);
     reducedMotion.addEventListener('change', updateMotion);
 
     cleanupHero = () => {
@@ -162,7 +230,9 @@ function initializeScrollHero() {
         navigation?.removeEventListener('focusin', scheduleUpdate);
         navigation?.removeEventListener('focusout', scheduleUpdate);
         window.removeEventListener('scroll', scheduleUpdate);
-        window.removeEventListener('resize', updateMotion);
+        window.removeEventListener('resize', scheduleUpdate);
+        window.removeEventListener('touchend', unlockVideo);
+        window.removeEventListener('click', unlockVideo);
         reducedMotion.removeEventListener('change', updateMotion);
 
         if (frame !== null) {
@@ -170,7 +240,14 @@ function initializeScrollHero() {
         }
 
         resetHero();
+        videoDownload.abort();
         video.classList.remove('hero-scroll-video-ready');
+        video.removeAttribute('src');
+        video.load();
+
+        if (videoUrl) {
+            URL.revokeObjectURL(videoUrl);
+        }
 
         if (navigation) {
             navigation.classList.remove('home-scroll-navigation');
@@ -184,15 +261,7 @@ function initializeScrollHero() {
         cleanupHero = () => {};
     };
 
-    if (video.error) {
-        handleVideoError();
-    } else {
-        updateMotion();
-
-        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-            handleLoadedData();
-        }
-    }
+    updateMotion();
 }
 
 function showPage() {

@@ -32,6 +32,8 @@ class QuoteRequest extends Component
 
     public string $quoteEmail = '';
 
+    public string $quotePhone = '';
+
     public $quantity = 1;
 
     public function requestQuote(CartQuotes $quotes): void
@@ -45,20 +47,22 @@ class QuoteRequest extends Component
         $data = $this->validate([
             'quoteName' => ['required', 'string', 'max:255', 'not_regex:/^\s*$/u'],
             'quoteEmail' => ['required', 'email', 'max:255'],
+            'quotePhone' => ['required', 'string', 'max:50', 'not_regex:/^\s*$/u'],
             'quantity' => ['required', 'integer', 'min:1', 'max:10000'],
         ], [
             'quoteName.*' => 'Introduce tu nombre (máximo 255 caracteres).',
             'quoteEmail.*' => 'Introduce un correo electrónico válido.',
+            'quotePhone.*' => 'Introduce tu teléfono (máximo 50 caracteres).',
             'quantity.*' => 'Introduce entre 1 y 10000 unidades.',
         ]);
 
         try {
             if ($this->purchasable) {
-                $quote = $quotes->fromProduct($this->purchasable, (int) $data['quantity'], $data['quoteName'], $data['quoteEmail']);
+                $quote = $quotes->fromProduct($this->purchasable, (int) $data['quantity'], $data['quoteName'], $data['quoteEmail'], $data['quotePhone'] ?? '');
             } else {
                 $cart = CartSession::current();
                 abort_unless($cart, 404);
-                $quote = $quotes->fromCart($cart, $data['quoteName'], $data['quoteEmail']);
+                $quote = $quotes->fromCart($cart, $data['quoteName'], $data['quoteEmail'], $data['quotePhone'] ?? '');
                 CartSession::forget(delete: false);
                 $this->dispatch('cartUpdated');
             }

@@ -14,9 +14,9 @@ use Lunar\Models\ProductVariant;
 
 class CartQuotes
 {
-    public function fromCart(Cart $cart, string $name, string $email): DesignQuote
+    public function fromCart(Cart $cart, string $name, string $email, string $phone): DesignQuote
     {
-        return DB::transaction(function () use ($cart, $name, $email): DesignQuote {
+        return DB::transaction(function () use ($cart, $name, $email, $phone): DesignQuote {
             $cart = Cart::query()->lockForUpdate()->findOrFail($cart->id);
             abort_if($cart->completedOrders()->exists(), 409);
 
@@ -24,7 +24,7 @@ class CartQuotes
                 return DesignQuote::query()->findOrFail($id);
             }
 
-            $quote = $this->create($cart, $name, $email);
+            $quote = $this->create($cart, $name, $email, $phone);
             $cart->update(['meta' => [
                 ...($cart->meta?->getArrayCopy() ?? []),
                 'quote_request_id' => $quote->id,
@@ -35,14 +35,14 @@ class CartQuotes
         });
     }
 
-    public function fromProduct(ProductVariant $variant, int $quantity, string $name, string $email): DesignQuote
+    public function fromProduct(ProductVariant $variant, int $quantity, string $name, string $email, string $phone): DesignQuote
     {
         $variant->refresh();
         if ($variant->canBeFulfilledAtQuantity(1)) {
             throw ValidationException::withMessages(['quoteRequest' => 'Este producto vuelve a tener existencias. Puedes añadirlo al carrito.']);
         }
 
-        return DB::transaction(fn (): DesignQuote => $this->create($this->productCart($variant, $quantity), $name, $email));
+        return DB::transaction(fn (): DesignQuote => $this->create($this->productCart($variant, $quantity), $name, $email, $phone));
     }
 
     public function productCart(ProductVariant $variant, int $quantity): Cart
@@ -62,7 +62,7 @@ class CartQuotes
         return $cart->calculate();
     }
 
-    private function create(Cart $cart, string $name, string $email): DesignQuote
+    private function create(Cart $cart, string $name, string $email, string $phone): DesignQuote
     {
         $cart->loadMissing(['lines.purchasable.product', 'lines.purchasable.values']);
         if ($cart->lines->isEmpty() || $cart->lines->count() > 100) {
@@ -109,7 +109,7 @@ class CartQuotes
             'product_name' => count($items) === 1 ? $items[0]['product_name'] : 'Varios productos',
             'name' => trim($name),
             'email' => trim($email),
-            'phone' => '',
+            'phone' => trim($phone),
             'description' => 'Solicitud de presupuesto personalizado. Los precios se revisarán antes de enviar la oferta.',
             'garments' => $items,
             'images' => array_values($images),

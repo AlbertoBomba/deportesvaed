@@ -32,6 +32,12 @@
                     @if ($errors->has('quoteEmail')) aria-invalid="true" @endif class="mt-1 h-12 w-full rounded-xl border border-ink/20 px-4 text-base" />
                 @error('quoteEmail')<p class="mt-1 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
             </div>
+            <div>
+                <label for="quote-phone-{{ $this->getId() }}" class="block text-sm font-bold">Teléfono</label>
+                <input id="quote-phone-{{ $this->getId() }}" type="tel" maxlength="50" autocomplete="tel" required wire:model="quotePhone"
+                    @if ($errors->has('quotePhone')) aria-invalid="true" @endif class="mt-1 h-12 w-full rounded-xl border border-ink/20 px-4 text-base" />
+                @error('quotePhone')<p class="mt-1 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+            </div>
             <button type="submit" class="button-primary w-full" wire:loading.attr="disabled" wire:target="requestQuote">
                 <span wire:loading.remove wire:target="requestQuote">Solicitar presupuesto</span>
                 <span wire:loading wire:target="requestQuote" role="status">Guardando solicitud…</span>

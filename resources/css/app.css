@@ -60,6 +60,15 @@
         pointer-events: auto;
     }
 
+    /* The header is fixed on the home page, so a long menu needs its own scroll. */
+    .home-scroll-navigation #mobile-menu {
+        max-height: calc(100vh - 8.5rem);
+        max-height: calc(100dvh - 8.5rem);
+        padding-inline: 0.5rem;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
     .hero-scroll-video {
         opacity: 0;
         transition: opacity 0.4s;
@@ -70,16 +79,17 @@
         min-height: 500svh;
     }
 
+    /* 100vh is the viewport without browser toolbars on mobile, so the video leaves no gap when they collapse. */
     .hero-scroll-active .hero-scroll-stage {
         position: sticky;
-        top: 0;
-        height: 100vh;
-        height: 100svh;
+        top: var(--minimum-order-bar-height, 0px);
+        height: calc(100vh - var(--minimum-order-bar-height, 0px));
     }
 
-    .hero-scroll-active .hero-scroll-content {
-        min-height: 100vh;
-        min-height: 100svh;
+    .hero-scroll-active .hero-scroll-content,
+    .hero-scroll-active [data-hero-scroll-cue] {
+        min-height: calc(100vh - var(--minimum-order-bar-height, 0px));
+        min-height: calc(100svh - var(--minimum-order-bar-height, 0px));
     }
 
     .hero-scroll-active [data-hero-reveal] {
@@ -127,6 +137,11 @@
     }
 
     @media (max-width: 639px) {
+        .hero-scroll-active {
+            min-height: 380vh;
+            min-height: 380svh;
+        }
+
         .hero-scroll-active .hero-scroll-content {
             padding-block: 1.5rem;
         }
@@ -140,7 +155,9 @@
         }
 
         .hero-scroll-active .hero-scroll-actions a {
-            padding: 0.875rem 1rem;
+            flex-grow: 1;
+            justify-content: center;
+            padding: 0.875rem 0.75rem;
         }
     }
 

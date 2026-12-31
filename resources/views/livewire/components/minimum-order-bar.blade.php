@@ -1,4 +1,4 @@
-<div class="sticky top-[var(--store-navigation-bottom,0px)] z-30 border-b border-white/15 bg-ink text-white" data-minimum-order-bar
+<div class="sticky top-[var(--store-navigation-bottom,0px)] z-30 bg-ink text-white shadow-lg shadow-black/20" data-minimum-order-bar
     x-data="{
         observer: null,
         init() {
@@ -12,19 +12,33 @@
             document.documentElement.style.removeProperty('--minimum-order-bar-height');
         }
     }">
-    <div class="store-container flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-        <p class="text-center text-xs leading-5 sm:text-left sm:text-sm" role="status" aria-live="polite" aria-atomic="true">
-            @if ($remaining->value > 0)
-                Pedido mínimo: <strong>{{ $minimum->formatted() }}</strong>.
-                Te faltan <strong>{{ $remaining->formatted() }}</strong> para poder comprar.
+    @php($isReached = $remaining->value <= 0)
+    <div class="store-container flex items-center gap-3 py-2.5 sm:gap-4">
+        <span @class(['flex size-10 shrink-0 -skew-x-6 items-center justify-center rounded-xl motion-safe:transition-colors motion-safe:duration-500', 'bg-emerald-600' => $isReached, 'bg-accent' => ! $isReached]) aria-hidden="true">
+            <x-store-icon :name="$isReached ? 'check' : 'bag'" />
+        </span>
+        <div class="min-w-0 flex-1" role="status" aria-live="polite" aria-atomic="true">
+            @if ($isReached)
+                <p class="text-base leading-tight font-black tracking-tight uppercase italic sm:text-lg">¡Pedido mínimo alcanzado!</p>
+                <p class="mt-0.5 text-[11px] leading-4 text-white/75 sm:text-xs">Ya puedes comprar o solicitar presupuesto.</p>
             @else
-                <strong>¡Pedido mínimo alcanzado!</strong> Ya tienes el importe necesario para comprar o solicitar presupuesto.
+                <p class="text-base leading-tight font-black tracking-tight uppercase italic sm:text-lg">
+                    Te faltan <span class="whitespace-nowrap text-orange-300 tabular-nums">{{ $remaining->formatted() }}</span>
+                    <span class="max-sm:hidden">para poder comprar</span>
+                </p>
+                <p class="mt-0.5 text-[11px] leading-4 text-white/75 sm:text-xs">
+                    Mínimo <strong class="text-white">{{ $minimum->formatted() }}</strong> · IVA incluido, <span class="max-sm:hidden">tras descuentos y </span>sin envío
+                </p>
             @endif
-            <span class="block text-[10px] text-white/75 sm:inline sm:text-xs">IVA incluido, tras descuentos y sin envío.</span>
-        </p>
-        <div class="h-1.5 w-full shrink-0 overflow-hidden rounded-full bg-white/20 sm:w-40"
-            role="progressbar" aria-label="Progreso del pedido mínimo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ round($progress, 2) }}">
-            <div class="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style="width: {{ $progress }}%"></div>
+        </div>
+        <span @class(['shrink-0 text-xl font-black tracking-tight tabular-nums italic sm:text-2xl', 'text-emerald-300' => $isReached]) aria-hidden="true">{{ (int) floor($progress) }}%</span>
+    </div>
+    <div class="h-1.5 w-full bg-white/15"
+        role="progressbar" aria-label="Progreso del pedido mínimo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ round($progress, 2) }}">
+        <div @class(['relative h-full rounded-r-full bg-linear-to-r transition-[width] duration-700 ease-out motion-reduce:transition-none', 'from-emerald-600 to-emerald-300' => $isReached, 'from-accent to-orange-300' => ! $isReached]) style="width: {{ $progress }}%">
+            @if ($progress > 0 && ! $isReached)
+                <span class="absolute top-1/2 right-0 size-3 -translate-y-1/2 rounded-full bg-white ring-4 ring-accent/50" aria-hidden="true"></span>
+            @endif
         </div>
     </div>
 </div>

@@ -16,6 +16,7 @@ use App\Livewire\ProductPage;
 use App\Livewire\SearchPage;
 use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
+use App\Mail\QuoteRequestAdminMail;
 use App\Models\DesignQuote;
 use App\Pipelines\AddPersonalizationPrice;
 use App\Support\DesignQuoteMail;
@@ -2255,6 +2256,8 @@ class StorefrontTest extends TestCase
         Livewire::test(CheckoutPage::class)->assertSee('Solo quiero pedir presupuesto personalizado');
 
         $form = Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->set('formVisible', true)->assertSee('Teléfono')->assertDontSee('Teléfono (opcional)')
+            ->set('quotePhone', ' 600 123 456 ')
             ->call('requestQuote')->assertHasNoErrors();
 
         $quote = DesignQuote::query()->sole();
@@ -2262,6 +2265,8 @@ class StorefrontTest extends TestCase
         $this->assertSame('requested', $quote->status);
         $this->assertSame('manual', $quote->origin);
         $this->assertSame('ana@example.test', $quote->email);
+        $this->assertSame('600 123 456', $quote->phone);
+        (new QuoteRequestAdminMail($quote))->assertSeeInHtml('600 123 456');
         $this->assertSame(['Running shoes', 'Team jersey'], array_column($quote->garments, 'product_name'));
         $this->assertSame([2, 1], array_column($quote->garments, 'quantity'));
         $this->assertNull($quote->total_amount);
@@ -2280,7 +2285,28 @@ class StorefrontTest extends TestCase
         $cart = CartSession::manager()->add($this->variant(price: 6500));
 
         Livewire::test(QuoteRequest::class)->set('quoteName', '   ')->set('quoteEmail', 'invalid')
-            ->call('requestQuote')->assertHasErrors(['quoteName', 'quoteEmail']);
+            ->set('formVisible', true)
+            ->set('quotePhone', str_repeat('1', 51))
+            ->call('requestQuote')->assertHasErrors(['quoteName', 'quoteEmail', 'quotePhone'])
+            ->assertSee('Introduce tu teléfono (máximo 50 caracteres).');
+
+        $this->assertSame($cart->id, CartSession::current()->id);
+        $this->assertCount(1, $cart->fresh()->lines);
+        $this->assertDatabaseCount('design_quotes', 0);
+        $this->assertDatabaseCount('customer_confirmation_emails', 0);
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['   '])]
+    public function test_cart_quote_requests_require_a_phone_without_clearing_the_cart(string $phone): void
+    {
+        $this->prepareStorefront();
+        $cart = CartSession::manager()->add($this->variant(price: 6500));
+
+        Livewire::test(QuoteRequest::class)->set('formVisible', true)
+            ->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')->set('quotePhone', $phone)
+            ->call('requestQuote')->assertHasErrors('quotePhone')
+            ->assertSee('Introduce tu teléfono (máximo 50 caracteres).');
 
         $this->assertSame($cart->id, CartSession::current()->id);
         $this->assertCount(1, $cart->fresh()->lines);
@@ -2295,6 +2321,7 @@ class StorefrontTest extends TestCase
         $cart = CartSession::manager()->add($this->variant(price: 7000));
 
         Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->set('quotePhone', '600123456')
             ->call('requestQuote')->assertHasErrors('quoteRequest')->assertSee('Te faltan €9.00');
 
         $this->assertSame($cart->id, CartSession::current()->id);
@@ -2314,12 +2341,14 @@ class StorefrontTest extends TestCase
 
         Livewire::test(QuoteRequest::class, ['purchasable' => $variant])
             ->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->set('quotePhone', '+34 600 123 456')
             ->call('requestQuote')->assertHasErrors('quoteRequest')->assertSee('Te faltan €45.00')
             ->set('quantity', 4)->call('requestQuote')->assertHasNoErrors();
 
         $quote = DesignQuote::query()->sole();
         $this->assertSame($variant->id, $quote->garments[0]['variant_id']);
         $this->assertSame(4, $quote->garments[0]['quantity']);
+        $this->assertSame('+34 600 123 456', $quote->phone);
         $this->assertSame(0, $variant->fresh()->stock);
         $this->assertSame($cart->id, CartSession::current()->id);
         $this->assertCount(1, $cart->fresh()->lines);
@@ -2337,6 +2366,7 @@ class StorefrontTest extends TestCase
 
         Livewire::test(QuoteRequest::class, ['purchasable' => $variant])
             ->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')->set('quantity', $quantity)
+            ->set('quotePhone', '600123456')
             ->call('requestQuote')->assertHasErrors('quantity')
             ->assertSee('Introduce entre 1 y 10000 unidades.');
 
@@ -2355,6 +2385,7 @@ class StorefrontTest extends TestCase
         CartSession::manager()->add($this->variant('Available shorts', 2500));
         $cart = CartSession::current();
         $form = Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->set('quotePhone', '600123456')
             ->call('requestQuote')->assertHasErrors('quoteRequest')->assertSee('Te faltan €20.00');
         $this->assertDatabaseCount('design_quotes', 0);
         $this->assertCount(2, $cart->fresh()->lines);
@@ -2438,6 +2469,7 @@ class StorefrontTest extends TestCase
             ->set('garments.0.name', 'ANA')->call('addGarment')->set('garments.1.name', 'LUIS')
             ->call('addToCart', false, true)->assertHasNoErrors();
         Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->set('quotePhone', '600123456')
             ->call('requestQuote')->assertHasNoErrors();
 
         $quote = DesignQuote::query()->sole();
@@ -2466,6 +2498,7 @@ class StorefrontTest extends TestCase
                 ->call('addToCart')->assertHasNoErrors();
         }
         Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->set('quotePhone', '600123456')
             ->call('requestQuote')->assertHasNoErrors();
         $quote = DesignQuote::query()->sole();
         $path = $quote->garments[0]['personalization']['options']['front_crest']['file'];

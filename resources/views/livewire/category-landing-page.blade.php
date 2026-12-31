@@ -58,7 +58,7 @@
 
     @if ($faqs)
         <section class="store-container pb-12 lg:pb-16" aria-labelledby="category-faqs-title">
-            <h2 id="category-faqs-title" class="display-title text-4xl sm:text-5xl">Preguntas frecuentes sobre {{ $content['name'] }}</h2>
+            <h2 id="category-faqs-title" class="display-title text-[clamp(1.75rem,9.5vw,2.25rem)] break-words sm:text-5xl">Preguntas frecuentes sobre {{ $content['name'] }}</h2>
             <div class="mt-7 grid gap-3">
                 @foreach ($faqs as $faq)
                     <details class="overflow-hidden rounded-2xl border border-ink/10 bg-white" wire:key="category-faq-{{ $category }}-{{ $loop->index }}">
