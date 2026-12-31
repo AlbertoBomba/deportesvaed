@@ -16,7 +16,16 @@
             'categories' => [
                 'baloncesto' => ['Baloncesto', 'Te eligieron por alto. Ahora toca aprender a tirar.', 'Camisetas y balones. Los triples no están garantizados.', 'images/category-basketball-pexels-974498.jpg', 'lg:h-80 lg:pr-14 xl:pr-14'],
                 'atletismo' => ['Atletismo', 'Tu reloj dice «ritmo suave». Tu ego dice «maratón».', 'Ropa y zapatillas para cada kilómetro. Sí, cada uno.', 'images/category-athletics-pexels-8533790.jpg', 'lg:-ml-8 lg:mt-10 lg:h-72 lg:w-[calc(100%+2rem)] lg:pr-14 xl:pr-14'],
-                'personalizacion' => ['Personalización', 'Si vais a perder, al menos que os quede bien.', 'Diseñad una equipación con identidad propia.', 'images/category-customization-pexels-33650428.jpg', 'lg:-ml-8 lg:mt-4 lg:h-[19rem] lg:w-[calc(100%+2rem)]'],
+                'balonmano' => ['Balonmano', 'Tres pasos. Un salto. Todo por el equipo.', 'Ropa y balones para darlo todo en la pista.', 'images/category-handball-pexels-25048041.jpg', 'lg:-ml-8 lg:mt-4 lg:h-[19rem] lg:w-[calc(100%+2rem)]'],
+            ],
+        ],
+        [
+            'class' => 'sm:grid-cols-2 lg:grid-cols-[7fr_5fr]',
+            'size' => 'aspect-[5/4] sm:aspect-[4/3]',
+            'title-size' => 'sm:text-3xl lg:text-4xl',
+            'categories' => [
+                'running' => ['Running', 'Kilómetros sí. Excusas, las justas.', 'Ropa y equipación para disfrutar de cada salida.', 'images/running-editorial.jpg', 'lg:h-80 lg:pr-14 xl:pr-14'],
+                'voleibol' => ['Voleibol', 'Tres toques para hacerlo fácil. O casi.', 'Balones y ropa para compartir cada punto.', 'images/category-volleyball-pexels-30290766.jpg', 'lg:-ml-8 lg:mt-10 lg:h-72 lg:w-[calc(100%+2rem)]'],
             ],
         ],
     ];

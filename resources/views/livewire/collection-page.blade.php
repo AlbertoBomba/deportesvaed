@@ -15,6 +15,9 @@
     </x-page-hero>
 
     <section class="store-container py-8 lg:py-12" aria-label="Productos de la colección">
+        <div class="mb-5 flex justify-end">
+            <x-products-per-page />
+        </div>
         <div class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
             @forelse ($products as $product)
                 <x-product-card :product="$product" />

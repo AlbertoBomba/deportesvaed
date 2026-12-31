@@ -20,11 +20,13 @@
                 <div><p class="eyebrow text-muted">Venga, campeón: mirar no cuenta como entrenar.</p><h2 id="latest-products" class="display-title mt-3 text-4xl sm:text-6xl">pilla algo, o si siendo un triste</h2></div>
                 <a class="button-primary" href="{{ route('search.view') }}" wire:navigate>Ver la colección (sin excusas) <x-store-icon class="size-4" /></a>
             </div>
-            <div class="mt-9 grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+            <div class="mt-9 flex gap-3 overflow-x-auto pt-2 pb-4 sm:gap-5" aria-label="Selección de productos">
                 @forelse ($products as $product)
-                    <x-product-card :product="$product" />
+                    <div class="w-[calc((100%_-_0.75rem)/2)] min-w-0 shrink-0 sm:w-[calc((100%_-_1.25rem)/2)] md:w-[calc((100%_-_2.5rem)/3)] lg:w-[calc((100%_-_3.75rem)/4)] 2xl:w-[calc((100%_-_6.25rem)/6)]">
+                        <x-product-card :product="$product" />
+                    </div>
                 @empty
-                    <div class="empty-state"><x-store-icon name="bag" class="size-9" /><p>Hoy no hay nada. Vaya, justo cuando ibas a entrenar.</p><p class="text-sm">Vuelve pronto. La excusa no te la podemos quitar.</p></div>
+                    <div class="empty-state w-full"><x-store-icon name="bag" class="size-9" /><p>Hoy no hay nada. Vaya, justo cuando ibas a entrenar.</p><p class="text-sm">Vuelve pronto. La excusa no te la podemos quitar.</p></div>
                 @endforelse
             </div>
         </section>

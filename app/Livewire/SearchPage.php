@@ -8,12 +8,11 @@ use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithPagination;
 use Lunar\Models\Language;
 
 class SearchPage extends Component
 {
-    use WithPagination;
+    use WithProductFilters;
 
     #[Url]
     public string $term = '';
@@ -28,32 +27,33 @@ class SearchPage extends Component
         $this->validate(['term' => ['string', 'max:200']]);
         $term = trim($this->term);
 
-        return view('livewire.search-page', [
-            'results' => StorefrontCatalog::products()
-                ->when($term !== '', function (Builder $query) use ($term): void {
-                    $languages = Language::query()->pluck('code')->all();
-                    $collections = StorefrontCatalog::collections()
-                        ->select('id')
-                        ->where(function (Builder $query) use ($term, $languages): void {
-                            $this->whereNameMatches($query, $term, $languages);
-                            $slug = Str::slug($term);
-
-                            if ($slug !== '') {
-                                $query->orWhereHas('urls', fn (Builder $query) => $query
-                                    ->whereLike('slug', '%'.$slug.'%'));
-                            }
-                        });
-
-                    $query->where(function (Builder $query) use ($term, $languages, $collections): void {
+        $listing = $this->productListingData(StorefrontCatalog::products()
+            ->when($term !== '', function (Builder $query) use ($term): void {
+                $languages = Language::query()->pluck('code')->all();
+                $collections = StorefrontCatalog::collections()
+                    ->select('id')
+                    ->where(function (Builder $query) use ($term, $languages): void {
                         $this->whereNameMatches($query, $term, $languages);
-                        $query->orWhereHas('variants', fn (Builder $query) => $query
-                            ->whereRaw('LOWER(sku) LIKE ?', ['%'.mb_strtolower($term).'%']))
-                            ->orWhereHas('collections', fn (Builder $query) => $query
-                                ->whereIn($query->getModel()->getQualifiedKeyName(), $collections));
+                        $slug = Str::slug($term);
+
+                        if ($slug !== '') {
+                            $query->orWhereHas('urls', fn (Builder $query) => $query
+                                ->whereLike('slug', '%'.$slug.'%'));
+                        }
                     });
-                })
-                ->orderBy('id')
-                ->paginate(24),
+
+                $query->where(function (Builder $query) use ($term, $languages, $collections): void {
+                    $this->whereNameMatches($query, $term, $languages);
+                    $query->orWhereHas('variants', fn (Builder $query) => $query
+                        ->whereRaw('LOWER(sku) LIKE ?', ['%'.mb_strtolower($term).'%']))
+                        ->orWhereHas('collections', fn (Builder $query) => $query
+                            ->whereIn($query->getModel()->getQualifiedKeyName(), $collections));
+                });
+            }));
+
+        return view('livewire.search-page', [
+            ...$listing,
+            'results' => $listing['products'],
         ])->layout('layouts.storefront', [
             'title' => ($term !== '' ? 'Resultados para '.$term : 'La colección').' | '.config('app.name'),
             'description' => $term !== ''

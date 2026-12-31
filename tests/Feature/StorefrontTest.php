@@ -9,7 +9,9 @@ use App\Livewire\CheckoutPage;
 use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
+use App\Livewire\Home;
 use App\Livewire\ProductPage;
+use App\Livewire\SearchPage;
 use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
 use App\Pipelines\AddPersonalizationPrice;
@@ -20,9 +22,11 @@ use DOMDocument;
 use DOMXPath;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
@@ -264,8 +268,8 @@ class StorefrontTest extends TestCase
         $xpath = new DOMXPath($document);
         $section = '//*[@id="home-categories-title"]/ancestor::section[1]';
 
-        $this->assertSame(5, $xpath->query($section.'//h3')->length);
-        foreach (['Fútbol' => 'futbol', 'Pádel' => 'padel', 'Atletismo' => 'atletismo', 'Baloncesto' => 'baloncesto', 'Personalización' => 'personalizacion'] as $name => $slug) {
+        $this->assertSame(7, $xpath->query($section.'//h3')->length);
+        foreach (['Fútbol' => 'futbol', 'Pádel' => 'padel', 'Atletismo' => 'atletismo', 'Baloncesto' => 'baloncesto', 'Balonmano' => 'balonmano', 'Running' => 'running', 'Voleibol' => 'voleibol'] as $name => $slug) {
             $this->assertSame(route('category.view', $slug), $xpath->query($section.'//a[.//h3[text()="'.$name.'"]]')->item(0)->getAttribute('href'));
         }
     }
@@ -321,6 +325,9 @@ class StorefrontTest extends TestCase
             'futbol' => ['Fútbol', 'Balón exclusivo', 'Equipación y ropa de fútbol', 'Descubre nuestra selección de ropa y equipación de fútbol para entrenar y disfrutar de cada partido.'],
             'padel' => ['Pádel', 'Pala exclusiva', 'Ropa de pádel personalizada en Toledo', 'Equipación de pádel personalizada para escuelas y clubes de toda la provincia de Toledo, con atención personal para tu proyecto.'],
             'atletismo' => ['Atletismo', 'Zapatillas exclusivas', 'Ropa y equipación de atletismo', 'Descubre nuestra selección de ropa y equipación de atletismo para entrenar y avanzar a tu propio ritmo.'],
+            'balonmano' => ['Balonmano', 'Balón de balonmano exclusivo', 'Ropa y equipación de balonmano', 'Descubre nuestra selección de ropa, balones y equipación de balonmano para entrenar y competir en equipo.'],
+            'running' => ['Running', 'Camiseta de running exclusiva', 'Ropa y equipación de running', 'Descubre nuestra selección de ropa y equipación de running para entrenar y disfrutar de cada kilómetro.'],
+            'voleibol' => ['Voleibol', 'Balón de voleibol exclusivo', 'Ropa y equipación de voleibol', 'Descubre nuestra selección de ropa, balones y equipación de voleibol para cada entrenamiento y partido.'],
         ];
 
         foreach ($categories as $slug => [$name, $productName]) {
@@ -368,7 +375,9 @@ class StorefrontTest extends TestCase
         $this->get(route('category.view', 'desconocida'))->assertNotFound();
     }
 
-    public function test_category_landing_filters_by_brand_and_price_and_sorts_products(): void
+    #[TestWith([CategoryLandingPage::class])]
+    #[TestWith([SearchPage::class])]
+    public function test_product_listings_filter_by_brand_and_price_and_sort_products(string $componentClass): void
     {
         $this->prepareStorefront();
         $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
@@ -380,7 +389,7 @@ class StorefrontTest extends TestCase
         $moreExpensive->prices()->update(['price' => 3000]);
         $collection->products()->attach([$cheaper->product_id, $moreExpensive->product_id]);
 
-        Livewire::test(CategoryLandingPage::class, ['category' => 'padel'])
+        Livewire::test($componentClass, $componentClass === CategoryLandingPage::class ? ['category' => 'padel'] : [])
             ->set('sort', 'price_asc')
             ->assertSeeInOrder(['Pala economica', 'Pala premium'])
             ->set('sort', 'price_desc')
@@ -442,7 +451,9 @@ class StorefrontTest extends TestCase
         }
     }
 
-    public function test_category_landing_filters_by_variant_options_stock_offers_and_personalization(): void
+    #[TestWith([CategoryLandingPage::class])]
+    #[TestWith([SearchPage::class])]
+    public function test_product_listings_filter_by_variant_options_stock_offers_and_personalization(string $componentClass): void
     {
         $this->prepareStorefront();
         $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Pádel')]]);
@@ -467,7 +478,7 @@ class StorefrontTest extends TestCase
         $personalized->values()->attach($sizeValue);
         $collection->products()->attach([$personalized->product_id, $unavailable->product_id]);
 
-        $component = Livewire::test(CategoryLandingPage::class, ['category' => 'padel'])
+        $component = Livewire::test($componentClass, $componentClass === CategoryLandingPage::class ? ['category' => 'padel'] : [])
             ->set('optionFilters.'.$size->id, (string) $sizeValue->id)
             ->assertSee('Camiseta personalizada')
             ->assertDontSee('Camiseta agotada')
@@ -484,7 +495,9 @@ class StorefrontTest extends TestCase
             ->assertDontSee('Camiseta agotada');
     }
 
-    public function test_category_filters_merge_equivalent_options_and_match_all_products(): void
+    #[TestWith([CategoryLandingPage::class])]
+    #[TestWith([SearchPage::class])]
+    public function test_product_filters_merge_equivalent_options_and_match_all_products(string $componentClass): void
     {
         $this->prepareStorefront();
         $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
@@ -515,7 +528,7 @@ class StorefrontTest extends TestCase
             $variant->values()->attach([$colorValue->id, $sizeValue->id]);
         }
 
-        $component = Livewire::test(CategoryLandingPage::class, ['category' => 'futbol']);
+        $component = Livewire::test($componentClass, $componentClass === CategoryLandingPage::class ? ['category' => 'futbol'] : []);
         $document = new DOMDocument;
         $document->loadHTML('<?xml encoding="UTF-8">'.$component->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
         $xpath = new DOMXPath($document);
@@ -553,6 +566,111 @@ class StorefrontTest extends TestCase
             ->assertSee('Pala primera');
     }
 
+    #[TestWith([CategoryLandingPage::class])]
+    #[TestWith([CollectionPage::class])]
+    #[TestWith([SearchPage::class])]
+    public function test_product_listings_default_to_twelve_and_allow_changing_page_size(string $componentClass): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
+        for ($number = 1; $number <= 25; $number++) {
+            $collection->products()->attach($this->variant('Producto '.$number)->product_id);
+        }
+        $this->variant('Artículo ajeno');
+        $draft = $this->variant('Producto borrador')->product;
+        $draft->update(['status' => 'draft']);
+        $collection->products()->attach($draft);
+        $parameters = match ($componentClass) {
+            CategoryLandingPage::class => ['category' => 'futbol'],
+            CollectionPage::class => ['slug' => $collection->defaultUrl->slug],
+            SearchPage::class => ['term' => 'Producto'],
+        };
+        $viewKey = $componentClass === SearchPage::class ? 'results' : 'products';
+
+        Livewire::test($componentClass, $parameters)
+            ->assertSee('wire:model.live="perPage"', false)
+            ->assertViewHas($viewKey, fn (LengthAwarePaginator $products): bool => $products->count() === 12
+                && $products->total() === 25 && $products->hasPages())
+            ->call('setPage', 2)
+            ->assertViewHas($viewKey, fn (LengthAwarePaginator $products): bool => $products->currentPage() === 2)
+            ->set('perPage', '24')
+            ->assertViewHas($viewKey, fn (LengthAwarePaginator $products): bool => $products->count() === 24
+                && $products->currentPage() === 1 && $products->hasPages())
+            ->set('perPage', '48')
+            ->assertViewHas($viewKey, fn (LengthAwarePaginator $products): bool => $products->count() === 25
+                && ! $products->hasPages())
+            ->set('perPage', '12')
+            ->call('setPage', 2)
+            ->set('perPage', 'all')
+            ->assertViewHas($viewKey, fn (LengthAwarePaginator $products): bool => $products->count() === 25
+                && $products->total() === 25 && $products->currentPage() === 1 && ! $products->hasPages())
+            ->assertDontSee('Artículo ajeno')
+            ->assertDontSee('Producto borrador');
+    }
+
+    public function test_showing_all_products_handles_empty_results_and_page_query_parameters(): void
+    {
+        $this->prepareStorefront();
+
+        Livewire::withQueryParams(['perPage' => 'all', 'page' => 2])
+            ->test(SearchPage::class)
+            ->assertSet('perPage', 'all')
+            ->assertViewHas('results', fn (LengthAwarePaginator $products): bool => $products->count() === 0
+                && $products->total() === 0 && $products->currentPage() === 1 && ! $products->hasPages())
+            ->assertSee('No hemos encontrado productos.');
+    }
+
+    public function test_product_listings_reject_unsupported_page_sizes(): void
+    {
+        $this->prepareStorefront();
+
+        $this->get(route('search.view', ['perPage' => '0']))->assertUnprocessable();
+    }
+
+    public function test_home_shows_at_most_six_random_visible_products(): void
+    {
+        $this->prepareStorefront();
+        for ($number = 1; $number <= 8; $number++) {
+            $this->variant('Producto '.$number);
+        }
+        $this->variant('Producto borrador')->product->update(['status' => 'draft']);
+        $queries = [];
+        DB::listen(function ($event) use (&$queries): void {
+            $queries[] = $event->sql;
+        });
+
+        Livewire::test(Home::class)
+            ->assertViewHas('products', fn (EloquentCollection $products): bool => $products->count() === 6)
+            ->assertDontSee('Producto borrador');
+
+        $this->assertNotEmpty(array_filter($queries, fn (string $query): bool => str_contains($query, 'RANDOM()')));
+    }
+
+    public function test_search_filters_remain_scoped_to_the_term_and_clearing_keeps_the_term_and_page_size(): void
+    {
+        $this->prepareStorefront();
+        $cheaper = $this->variant('Camiseta club');
+        $cheaper->prices()->update(['price' => 1000]);
+        $premium = $this->variant('Camiseta entrenamiento');
+        $premium->prices()->update(['price' => 3000]);
+        $other = $this->variant('Pantalón ajeno');
+        $other->product->update(['brand_id' => Brand::factory()->create(['name' => 'Marca ajena'])->id]);
+
+        Livewire::test(SearchPage::class, ['term' => 'Camiseta'])
+            ->assertSee('Solo disponibles')->assertSee('Personalizables')
+            ->assertDontSee('Marca ajena')
+            ->set('perPage', '24')
+            ->call('setPage', 2)
+            ->set('minPrice', '25')
+            ->assertViewHas('results', fn (LengthAwarePaginator $products): bool => $products->currentPage() === 1
+                && $products->total() === 1)
+            ->assertSee('Camiseta entrenamiento')->assertDontSee('Camiseta club')
+            ->call('clearFilters')
+            ->assertSet('term', 'Camiseta')->assertSet('perPage', '24')
+            ->assertSee('Camiseta entrenamiento')->assertSee('Camiseta club')
+            ->assertDontSee('Pantalón ajeno');
+    }
+
     public function test_collection_pagination_stays_within_the_category(): void
     {
         $this->prepareStorefront();
@@ -565,7 +683,7 @@ class StorefrontTest extends TestCase
         $football->products()->attach($this->variant('Balón de otra categoría')->product);
 
         Livewire::test(CollectionPage::class, ['slug' => $padel->defaultUrl->slug])
-            ->call('setPage', 2)
+            ->call('setPage', 3)
             ->assertSee('Pala 25')
             ->assertDontSee('Balón de otra categoría');
     }
@@ -619,6 +737,9 @@ class StorefrontTest extends TestCase
             ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
             ->assertSee(route('home'), false)
             ->assertSee(route('category.view', 'futbol'), false)
+            ->assertSee(route('category.view', 'balonmano'), false)
+            ->assertSee(route('category.view', 'running'), false)
+            ->assertSee(route('category.view', 'voleibol'), false)
             ->assertSee(route('legal-notice.view'), false)
             ->assertSee(route('privacy-policy.view'), false)
             ->assertSee(route('cookie-policy.view'), false)
