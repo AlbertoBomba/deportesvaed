@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\DesignQuote;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -74,6 +75,8 @@ class DesignQuoteResource extends BaseResource
             TextInput::make('email')->label('Correo')->email()->required()->maxLength(255),
             TextInput::make('phone')->label('Teléfono')->maxLength(50),
             Repeater::make('items')->label('Productos')->minItems(1)->maxItems(100)->schema([
+                Hidden::make('key'),
+                Hidden::make('personalization_summary')->dehydrated(false),
                 Select::make('variant_id')->label('Producto / variante (busca por nombre o SKU)')->required()->searchable()
                     ->getSearchResultsUsing(function (string $search): array {
                         $languages = Language::query()->pluck('code');
@@ -103,7 +106,7 @@ class DesignQuoteResource extends BaseResource
                     }),
                 TextInput::make('quantity')->label('Cantidad')->integer()->minValue(1)->maxValue(10000)->required(),
                 TextInput::make('unit_price')->label('Precio unitario sin IVA (€)')->required(),
-            ])->columns(3),
+            ])->columns(3)->itemLabel(fn (array $state): ?string => $state['personalization_summary'] ?? null),
             TextInput::make('shipping_amount')->label('Portes sin IVA (€)')->required()->default('0'),
             TextInput::make('vat_percent')->label('IVA (%)')->required()->default('21'),
             Textarea::make('message')->label('Condiciones')->maxLength(5000),
@@ -145,21 +148,23 @@ class DesignQuoteResource extends BaseResource
                     ]);
                 })->modalSubmitAction(false)->modalCancelActionLabel('Cerrar'),
             Action::make('viewQuote')->label('Ver solicitud')->icon('heroicon-o-eye')
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')
                 ->modalHeading(fn (DesignQuote $record): string => 'Solicitud #'.$record->id)
                 ->modalContent(function (DesignQuote $record) {
                     app(DesignQuotes::class)->authorizeStaff();
 
                     return view('design-quotes.admin-details', ['quote' => $record]);
                 })->modalSubmitAction(false)->modalCancelActionLabel('Cerrar'),
-            Action::make('editManualDraft')->label('Editar borrador')
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->status === 'draft')
+            Action::make('editManualDraft')
+                ->label(fn (DesignQuote $record): string => $record->status === 'requested' ? 'Preparar presupuesto' : 'Editar borrador')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && in_array($record->status, ['draft', 'requested'], true))
                 ->fillForm(fn (DesignQuote $record): array => [
                     'name' => $record->name, 'email' => $record->email, 'phone' => $record->phone,
                     'message' => $record->message,
-                    'vat_percent' => number_format($record->vat_basis_points / 100, 2, '.', ''),
+                    'vat_percent' => number_format(($record->vat_basis_points ?? 2100) / 100, 2, '.', ''),
                     'shipping_amount' => number_format($record->shipping_amount / 100, 2, '.', ''),
                     'items' => collect($record->garments)->map(fn (array $item): array => [
+                        'key' => $item['key'] ?? null,
+                        'personalization_summary' => implode(' · ', ProductPersonalization::summary($item['personalization'] ?? [])),
                         'variant_id' => $item['variant_id'], 'quantity' => $item['quantity'],
                         'unit_price' => number_format($item['unit_price'] / 100, 2, '.', ''),
                     ])->all(),
@@ -169,7 +174,7 @@ class DesignQuoteResource extends BaseResource
                     Notification::make()->success()->title('Borrador actualizado')->send();
                 }),
             Action::make('sendManualQuote')->label('Enviar presupuesto')->requiresConfirmation()
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && $record->status === 'draft')
+                ->visible(fn (DesignQuote $record): bool => $record->origin === 'manual' && in_array($record->status, ['draft', 'requested'], true) && $record->total_amount > 0)
                 ->action(function (DesignQuote $record): void {
                     app(ManualQuotePayments::class)->issue($record);
                     Notification::make()->success()->title('Presupuesto guardado; correo pendiente de envío')->send();
@@ -215,7 +220,7 @@ class DesignQuoteResource extends BaseResource
                     Notification::make()->success()->title('Pedido '.$order->reference.' creado')->send();
                 }),
             Action::make('downloadDesign')->label('Descargar diseño')
-                ->visible(fn (DesignQuote $record): bool => $record->origin === 'design')->schema([
+                ->visible(fn (DesignQuote $record): bool => (bool) $record->images)->schema([
                     Select::make('image')->label('Imagen')->required()->options(fn (DesignQuote $record): array => collect($record->images)
                         ->mapWithKeys(fn (array $image, int $index): array => [$index => 'Imagen '.($index + 1).' — '.$image['name']])->all()),
                 ])->action(function (DesignQuote $record, array $data) {

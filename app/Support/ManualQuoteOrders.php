@@ -89,7 +89,7 @@ class ManualQuoteOrders
                     'tax_total' => $groupTax,
                     'tax_breakdown' => $this->taxBreakdown($groupTax, $quote, $currency),
                     'total' => $subtotal + $groupTax,
-                    'meta' => ['design_quote_id' => $quote->id],
+                    'meta' => ['design_quote_id' => $quote->id, 'personalization' => $item['personalization'] ?? []],
                 ]);
             }
         }

@@ -87,9 +87,12 @@
                             <div class="min-w-0 flex-1">
                                 <p class="font-bold">{{ $garment['product_name'] ?? $quote->product_name }}</p>
                                 <p class="text-sm text-muted">{{ $garment['option'] ?: $garment['sku'] }}</p>
-                                @isset($garment['unit_price'])
+                                @if ($hasPrice && isset($garment['unit_price']))
                                     <p class="text-xs text-muted">{{ $euros($garment['unit_price']) }} por unidad sin IVA</p>
-                                @endisset
+                                @endif
+                                @foreach (\App\Support\ProductPersonalization::summary($garment['personalization'] ?? []) as $detail)
+                                    <p class="mt-1 text-xs text-muted">{{ $detail }}</p>
+                                @endforeach
                             </div>
                             <p class="shrink-0 text-2xl font-black text-accent tabular-nums italic">{{ $garment['quantity'] }} ×</p>
                         </li>
@@ -117,7 +120,7 @@
         <div class="min-w-0 space-y-6 lg:col-span-7 xl:col-span-8">
             @if (in_array($quote->status, ['requested', 'reviewing'], true))
                 <section class="rounded-2xl border border-ink/10 bg-white p-6 sm:p-10">
-                    <h2 class="display-title text-3xl sm:text-4xl">Tu diseño está en el vestuario</h2>
+                    <h2 class="display-title text-3xl sm:text-4xl">{{ $quote->origin === 'manual' ? 'Tu solicitud está en el vestuario' : 'Tu diseño está en el vestuario' }}</h2>
                     <p class="mt-4 max-w-2xl text-base leading-relaxed text-muted">Lo estamos revisando. Cuando el presupuesto esté disponible te avisaremos en <strong class="text-ink">{{ $quote->email }}</strong>. No tienes que pagar todavía.</p>
                 </section>
             @elseif (in_array($quote->status, ['rejected', 'closed'], true))

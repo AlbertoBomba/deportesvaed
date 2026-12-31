@@ -4,7 +4,12 @@
     <p class="whitespace-pre-line">{{ $quote->description }}</p>
     <ul>
         @foreach ($quote->garments as $garment)
-            <li>{{ $garment['quantity'] }} × {{ $garment['option'] ?: $garment['sku'] }} ({{ $garment['sku'] }})</li>
+            <li>
+                {{ $garment['quantity'] }} × {{ $garment['product_name'] ?? $quote->product_name }} — {{ $garment['option'] ?: $garment['sku'] }} ({{ $garment['sku'] }})
+                @foreach (\App\Support\ProductPersonalization::summary($garment['personalization'] ?? []) as $detail)
+                    <p class="text-sm">{{ $detail }}</p>
+                @endforeach
+            </li>
         @endforeach
     </ul>
     <p><strong>Imágenes:</strong> {{ count($quote->images) }}. Usa «Descargar diseño» para ver cada archivo privado.</p>

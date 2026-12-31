@@ -62,6 +62,9 @@
                     @else
                         <a class="button-primary mt-4 min-h-14 w-full text-base" href="{{ route('checkout.view') }}" wire:navigate>Finalizar compra <x-store-icon /></a>
                     @endif
+                    <div class="mt-3">
+                        <livewire:components.quote-request wire:key="cart-quote-request" />
+                    </div>
                     <a class="mt-3 flex min-h-11 items-center justify-center text-sm font-semibold underline underline-offset-4 hover:text-accent" href="{{ route('search.view') }}" wire:navigate>Seguir comprando</a>
                 </div>
             @else

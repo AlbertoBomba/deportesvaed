@@ -10,12 +10,16 @@ use App\Livewire\CollectionPage;
 use App\Livewire\Components\AddToCart;
 use App\Livewire\Components\Cart as CartComponent;
 use App\Livewire\Components\MinimumOrderBar;
+use App\Livewire\Components\QuoteRequest;
 use App\Livewire\Home;
 use App\Livewire\ProductPage;
 use App\Livewire\SearchPage;
 use App\Mail\OrderAdminNotificationMail;
 use App\Mail\OrderConfirmationMail;
+use App\Models\DesignQuote;
 use App\Pipelines\AddPersonalizationPrice;
+use App\Support\DesignQuoteMail;
+use App\Support\ManageDesignQuotes;
 use App\Support\OrderConfirmationEmails;
 use App\Support\ProductPersonalization;
 use Database\Seeders\ProductPersonalizationSeeder;
@@ -2233,6 +2237,166 @@ class StorefrontTest extends TestCase
             ->assertSee('href="'.route('checkout.view').'"', false)
             ->set('lines.0.quantity', 1)->call('updateLines')->assertHasNoErrors()
             ->assertDontSee('href="'.route('checkout.view').'"', false);
+    }
+
+    public function test_cart_quote_requests_snapshot_its_products_and_only_clear_that_cart_after_success(): void
+    {
+        $this->prepareStorefront();
+        $cart = CartSession::manager()->add($this->variant(), 2);
+        $cart->add($this->variant('Team jersey', 3000));
+        $foreign = Cart::factory()->create([
+            'currency_id' => Currency::getDefault()->id, 'channel_id' => Channel::getDefault()->id,
+        ])->add($this->variant('Another customer'))->lines->sole();
+        Livewire::test(CartComponent::class)->assertSee('Solo quiero pedir presupuesto personalizado');
+        Livewire::test(CheckoutPage::class)->assertSee('Solo quiero pedir presupuesto personalizado');
+
+        $form = Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->call('requestQuote')->assertHasNoErrors();
+
+        $quote = DesignQuote::query()->sole();
+        $form->assertRedirect($quote->customerUrl())->call('requestQuote')->assertRedirect($quote->customerUrl());
+        $this->assertSame('requested', $quote->status);
+        $this->assertSame('manual', $quote->origin);
+        $this->assertSame('ana@example.test', $quote->email);
+        $this->assertSame(['Running shoes', 'Team jersey'], array_column($quote->garments, 'product_name'));
+        $this->assertSame([2, 1], array_column($quote->garments, 'quantity'));
+        $this->assertNull($quote->total_amount);
+        $this->assertNull(CartSession::current());
+        $this->assertCount(0, $cart->fresh()->lines);
+        $this->assertDatabaseHas('lunar_cart_lines', ['id' => $foreign->id, 'quantity' => 1]);
+        $this->assertDatabaseCount('design_quotes', 1);
+        $this->assertDatabaseCount('lunar_orders', 0);
+        $this->assertDatabaseHas('customer_confirmation_emails', ['design_quote_id' => $quote->id, 'type' => 'quote-request']);
+        $this->get($quote->customerUrl())->assertOk()->assertSee('Solicitud recibida');
+    }
+
+    public function test_cart_quote_requests_reject_invalid_contact_details_without_clearing_products(): void
+    {
+        $this->prepareStorefront();
+        $cart = CartSession::manager()->add($this->variant(price: 6500));
+
+        Livewire::test(QuoteRequest::class)->set('quoteName', '   ')->set('quoteEmail', 'invalid')
+            ->call('requestQuote')->assertHasErrors(['quoteName', 'quoteEmail']);
+
+        $this->assertSame($cart->id, CartSession::current()->id);
+        $this->assertCount(1, $cart->fresh()->lines);
+        $this->assertDatabaseCount('design_quotes', 0);
+        $this->assertDatabaseCount('customer_confirmation_emails', 0);
+    }
+
+    public function test_cart_quote_requests_cannot_bypass_the_minimum_after_discounts(): void
+    {
+        $this->prepareStorefront();
+        Discount::factory()->create(['starts_at' => now()->subMinute(), 'data' => ['percentage' => 20]]);
+        $cart = CartSession::manager()->add($this->variant(price: 7000));
+
+        Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->call('requestQuote')->assertHasErrors('quoteRequest')->assertSee('Te faltan €9.00');
+
+        $this->assertSame($cart->id, CartSession::current()->id);
+        $this->assertCount(1, $cart->fresh()->lines);
+        $this->assertDatabaseCount('design_quotes', 0);
+    }
+
+    public function test_out_of_stock_products_offer_quotes_with_a_quantity_and_the_same_minimum(): void
+    {
+        $this->prepareStorefront();
+        $cart = CartSession::manager()->add($this->variant('Existing cart'));
+        $variant = $this->variant('Sold out jersey');
+        $variant->update(['stock' => 0]);
+        $this->get(route('search.view'))->assertOk()->assertSee('Pedir presupuesto');
+        $this->get(route('product.view', $variant->product->defaultUrl->slug))->assertOk()
+            ->assertSee('Pedir presupuesto de este producto')->assertDontSee('Tramitar compra');
+
+        Livewire::test(QuoteRequest::class, ['purchasable' => $variant])
+            ->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->call('requestQuote')->assertHasErrors('quoteRequest')->assertSee('Te faltan €45.00')
+            ->set('quantity', 4)->call('requestQuote')->assertHasNoErrors();
+
+        $quote = DesignQuote::query()->sole();
+        $this->assertSame($variant->id, $quote->garments[0]['variant_id']);
+        $this->assertSame(4, $quote->garments[0]['quantity']);
+        $this->assertSame(0, $variant->fresh()->stock);
+        $this->assertSame($cart->id, CartSession::current()->id);
+        $this->assertCount(1, $cart->fresh()->lines);
+        $this->assertDatabaseCount('lunar_orders', 0);
+    }
+
+    #[TestWith([0])]
+    #[TestWith([1.5])]
+    #[TestWith([10001])]
+    public function test_out_of_stock_quote_quantities_are_validated(int|float $quantity): void
+    {
+        $this->prepareStorefront();
+        $variant = $this->variant();
+        $variant->update(['stock' => 0]);
+
+        Livewire::test(QuoteRequest::class, ['purchasable' => $variant])
+            ->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')->set('quantity', $quantity)
+            ->call('requestQuote')->assertHasErrors('quantity')
+            ->assertSee('Introduce entre 1 y 10000 unidades.');
+
+        $this->assertDatabaseCount('design_quotes', 0);
+    }
+
+    public function test_personalized_cart_quotes_keep_names_and_private_images_when_prices_are_edited_and_the_offer_is_accepted(): void
+    {
+        $this->prepareStorefront();
+        config(['mail.default' => 'smtp']);
+        Storage::fake('local');
+        Mail::fake();
+        $variant = $this->variant(price: 4000);
+        $this->enablePersonalization($variant, ['back_name', 'front_crest']);
+        foreach (['ANA', 'LUIS'] as $name) {
+            Livewire::test(AddToCart::class, ['purchasable' => $variant->fresh()])
+                ->set('acceptsNoReturns', true)->set('selection', ['back_name', 'front_crest'])
+                ->call('startGarmentList')->set('garments.0.name', $name)
+                ->set('images.front_crest', UploadedFile::fake()->image($name.'.png'))
+                ->call('addToCart')->assertHasNoErrors();
+        }
+        Livewire::test(QuoteRequest::class)->set('quoteName', 'Ana')->set('quoteEmail', 'ana@example.test')
+            ->call('requestQuote')->assertHasNoErrors();
+        $quote = DesignQuote::query()->sole();
+        $path = $quote->garments[0]['personalization']['options']['front_crest']['file'];
+        ProductPersonalization::removeUnreferencedImages($quote->garments[0]['personalization']);
+        Storage::disk('local')->assertExists($path);
+        $this->get(route('design-quotes.image', ['quotation' => $quote->token, 'index' => 0]))->assertOk();
+        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        Filament::setCurrentPanel(Filament::getPanel('lunar'));
+
+        Livewire::test(ManageDesignQuotes::class)
+            ->assertActionHidden(TestAction::make('sendManualQuote')->table($quote))
+            ->callAction(TestAction::make('editManualDraft')->table($quote), [
+                'name' => 'Ana', 'email' => 'ana@example.test', 'phone' => '',
+                'items' => collect($quote->garments)->map(fn (array $item): array => [
+                    'key' => $item['key'], 'variant_id' => $item['variant_id'], 'quantity' => $item['quantity'], 'unit_price' => '35',
+                ])->all(),
+                'shipping_amount' => '0', 'vat_percent' => '21', 'message' => 'Precio personalizado acordado.',
+            ])->assertHasNoErrors()
+            ->callAction(TestAction::make('sendManualQuote')->table($quote))->assertHasNoErrors();
+
+        $quote->refresh();
+        $this->assertSame(8470, $quote->total_amount);
+        $this->assertSame(['ANA', 'LUIS'], array_map(fn (array $item): string => $item['personalization']['options']['back_name']['value'], $quote->garments));
+        $this->assertCount(2, $quote->images);
+        $this->assertDatabaseCount('lunar_orders', 0);
+        app(OrderConfirmationEmails::class)->sendPending();
+        Mail::assertSent(DesignQuoteMail::class, function (DesignQuoteMail $mail) use ($quote): bool {
+            $mail->assertSeeInHtml($quote->customerUrl());
+
+            return $mail->hasTo('ana@example.test') && $mail->quote->status === 'quoted';
+        });
+        auth()->guard('staff')->logout();
+        auth()->shouldUse('web');
+
+        $this->post(route('design-quotes.accept', ['quotation' => $quote->token]), [
+            ...$this->address(), 'revision' => $quote->revision, 'accept_terms' => true, 'payment_method' => 'bank-transfer',
+        ])->assertSessionHasNoErrors()->assertRedirect($quote->customerUrl());
+
+        $order = Order::query()->sole();
+        $this->assertSame(8470, $order->total->value);
+        $this->assertSame(['ANA', 'LUIS'], $order->lines->map(fn ($line): string => data_get($line->meta, 'personalization.options.back_name.value'))->all());
+        $this->assertSame($path, data_get($order->lines->first()->meta, 'personalization.options.front_crest.file'));
     }
 
     #[TestWith([6499, 0, 0, 'bank-transfer'])]

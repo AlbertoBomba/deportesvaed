@@ -3,6 +3,7 @@
 @php
     $isPersonalizable = \App\Support\ProductPersonalization::available($product);
     $brandName = $product->brand?->name;
+    $hasStock = $product->variants->contains(fn ($variant): bool => $variant->canBeFulfilledAtQuantity(1));
 
     // Comprobamos si alguna variante tiene descuento real para mostrar etiqueta
     $hasDiscount = $product->variants->contains(function ($variant) {
@@ -53,5 +54,8 @@
             </div>
             <span class="hidden size-10 shrink-0 items-center justify-center rounded-full bg-ink text-white transition-colors group-hover:bg-accent sm:flex" aria-hidden="true"><x-store-icon class="size-4" /></span>
         </div>
+        @unless ($hasStock)
+            <span class="button-secondary w-full text-center text-xs sm:text-sm">Pedir presupuesto</span>
+        @endunless
     </div>
 </a>

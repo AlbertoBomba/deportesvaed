@@ -25,7 +25,7 @@ class ManualQuotePayments
 
         return DB::transaction(function () use ($quote): DesignQuote {
             $quote = DesignQuote::query()->lockForUpdate()->findOrFail($quote->id);
-            if ($quote->origin !== 'manual' || $quote->status !== 'draft' || ! $quote->total_amount) {
+            if ($quote->origin !== 'manual' || ! in_array($quote->status, ['draft', 'requested'], true) || ! $quote->total_amount) {
                 throw ValidationException::withMessages(['quotation' => 'Este borrador ya no se puede enviar.']);
             }
             $quote->update([

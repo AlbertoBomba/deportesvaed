@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\DesignQuote;
 use App\Pipelines\AddPersonalizationPrice;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -134,6 +135,13 @@ class ProductPersonalization
             });
 
             if (CartLine::query()->where($referenced)->exists() || OrderLine::query()->where($referenced)->exists()) {
+                continue;
+            }
+
+            $quotedImage = DesignQuote::query()->select(['id', 'images'])
+                ->whereLike('images', '%'.basename($path).'%')
+                ->lazyById()->contains(fn (DesignQuote $quote): bool => in_array($path, array_column($quote->images, 'path'), true));
+            if ($quotedImage) {
                 continue;
             }
 

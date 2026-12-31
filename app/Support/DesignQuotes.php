@@ -8,8 +8,10 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Lunar\Actions\Orders\GenerateOrderReference;
 use Lunar\Base\ValueObjects\Cart\TaxBreakdown;
@@ -26,6 +28,17 @@ use Throwable;
 
 class DesignQuotes
 {
+    public function throttleRequest(string $email): void
+    {
+        $emailKey = 'design-quote-email:'.hash('sha256', Str::lower($email));
+        $ipKey = 'design-quote-ip:'.hash('sha256', (string) request()->ip());
+        if (RateLimiter::tooManyAttempts($emailKey, 5) || RateLimiter::tooManyAttempts($ipKey, 10)) {
+            throw ValidationException::withMessages(['quoteEmail' => 'Has enviado varias solicitudes. Espera una hora antes de enviar otra.']);
+        }
+        RateLimiter::hit($emailKey, 3600);
+        RateLimiter::hit($ipKey, 3600);
+    }
+
     public function request(Product $product, array $data): DesignQuote
     {
         $variants = $product->variants()->with('values')->get()->keyBy('id');
@@ -279,7 +292,7 @@ class DesignQuotes
     public function imagePath(DesignQuote $quote, int $index): string
     {
         $path = $quote->images[$index]['path'] ?? null;
-        abort_unless(is_string($path) && preg_match('/\Adesign-quotes\/[a-zA-Z0-9]+\.(jpg|jpeg|png)\z/i', $path), 404);
+        abort_unless(is_string($path) && preg_match('/\A(design-quotes|personalizations)\/[a-zA-Z0-9]+\.(jpg|jpeg|png)\z/i', $path), 404);
         abort_unless(Storage::disk('local')->exists($path), 404);
 
         return $path;

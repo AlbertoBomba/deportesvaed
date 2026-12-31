@@ -30,7 +30,7 @@ IVA y envío incluidos.
 
 Puedes pagar por transferencia, con tarjeta o compartir el pago con tu equipo.
 @elseif ($quote->status === 'requested')
-Hemos recibido tu solicitud y las imágenes. La revisaremos antes de enviarte un presupuesto. Todavía no has realizado una compra.
+Hemos recibido tu solicitud{{ $quote->images ? ' y las imágenes' : '' }}. La revisaremos antes de enviarte un presupuesto. Todavía no has realizado una compra.
 @elseif ($quote->status === 'accepted' && $quote->origin === 'design' && in_array($quote->payment_method, [null, 'bank-transfer'], true))
 Tu pedido está pendiente de transferencia bancaria. Consulta el enlace para ver la referencia y las instrucciones de pago.
 @elseif ($quote->status === 'collecting')

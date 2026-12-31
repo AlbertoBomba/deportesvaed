@@ -8,7 +8,6 @@ use App\Support\ProductPersonalization;
 use App\Support\StorefrontCatalog;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -266,15 +265,7 @@ class AddToCart extends Component
 
             return;
         }
-        $emailKey = 'design-quote-email:'.hash('sha256', Str::lower($data['quoteEmail']));
-        $ipKey = 'design-quote-ip:'.hash('sha256', (string) request()->ip());
-        if (RateLimiter::tooManyAttempts($emailKey, 5) || RateLimiter::tooManyAttempts($ipKey, 10)) {
-            $this->addError('quoteEmail', 'Has enviado varias solicitudes. Espera una hora antes de enviar otra.');
-
-            return;
-        }
-        RateLimiter::hit($emailKey, 3600);
-        RateLimiter::hit($ipKey, 3600);
+        $quotes->throttleRequest($data['quoteEmail']);
         $quote = $quotes->request($this->purchasable->product, $data);
         $this->submittedQuoteId = $quote->id;
         $this->redirect($quote->customerUrl());

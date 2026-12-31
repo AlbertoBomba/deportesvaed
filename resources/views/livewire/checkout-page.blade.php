@@ -14,6 +14,9 @@
             </ul>
         @endif
         @if ($cart && $cart->lines->isNotEmpty())
+        <div class="mb-6 rounded-2xl border border-ink/10 bg-white p-5">
+            <livewire:components.quote-request wire:key="checkout-quote-request" />
+        </div>
         <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 xl:gap-10">
             <aside class="checkout-panel min-w-0 lg:sticky lg:top-[var(--store-sticky-offset)] lg:order-last lg:col-span-5 xl:col-span-4" aria-labelledby="checkout-summary">
                 <div class="panel-header">
