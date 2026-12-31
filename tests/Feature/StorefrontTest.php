@@ -484,6 +484,58 @@ class StorefrontTest extends TestCase
             ->assertDontSee('Camiseta agotada');
     }
 
+    public function test_category_filters_merge_equivalent_options_and_match_all_products(): void
+    {
+        $this->prepareStorefront();
+        $collection = Collection::factory()->create(['attribute_data' => ['name' => new Text('Fútbol')]]);
+        $colorOptions = [];
+        $colorValues = [];
+        $sizeOptions = [];
+        $sizeValues = [];
+
+        foreach ([
+            ['Camiseta roja', 'Color', 'Rojo', 'M'],
+            ['Pantalón rojo', ' COLOR ', ' rojo ', 'L'],
+            ['Camiseta azul', 'Color', 'Azul', 'M'],
+        ] as [$name, $colorLabel, $colorName, $sizeName]) {
+            $variant = $this->variant($name);
+            $collection->products()->attach($variant->product_id);
+            $colorOptions[] = $color = ProductOption::factory()->create([
+                'name' => ['en' => 'Color'], 'label' => ['en' => $colorLabel], 'shared' => false,
+            ]);
+            $sizeOptions[] = $size = ProductOption::factory()->create([
+                'name' => ['en' => 'Talla'], 'label' => ['en' => 'Talla'], 'shared' => false,
+            ]);
+            $colorValues[] = $colorValue = ProductOptionValue::factory()->create([
+                'product_option_id' => $color->id, 'name' => ['en' => $colorName],
+            ]);
+            $sizeValues[] = $sizeValue = ProductOptionValue::factory()->create([
+                'product_option_id' => $size->id, 'name' => ['en' => $sizeName],
+            ]);
+            $variant->values()->attach([$colorValue->id, $sizeValue->id]);
+        }
+
+        $component = Livewire::test(CategoryLandingPage::class, ['category' => 'futbol']);
+        $document = new DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$component->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $filters = '//select[starts-with(@id, "category-option-")]';
+        $this->assertSame(2, $xpath->query($filters)->length);
+        $this->assertSame(1, $xpath->query($filters.'/option[text()="Rojo"]')->length);
+        $this->assertSame(1, $xpath->query($filters.'/option[text()="M"]')->length);
+        $this->assertSame(1, $xpath->query($filters.'/option[text()="L"]')->length);
+        $this->assertSame(1, $xpath->query($filters.'/option[text()="Azul"]')->length);
+
+        $component->set('optionFilters.'.$colorOptions[0]->id, (string) $colorValues[0]->id)
+            ->assertSee('Camiseta roja')->assertSee('Pantalón rojo')->assertDontSee('Camiseta azul')
+            ->set('optionFilters.'.$sizeOptions[0]->id, (string) $sizeValues[1]->id)
+            ->assertSee('Pantalón rojo')->assertDontSee('Camiseta roja')->assertDontSee('Camiseta azul')
+            ->call('clearFilters')
+            ->assertSee('3 productos')
+            ->set('optionFilters.'.$colorOptions[0]->id, (string) $colorValues[2]->id)
+            ->assertSee('Camiseta azul')->assertDontSee('Camiseta roja')->assertDontSee('Pantalón rojo');
+    }
+
     public function test_category_landing_paginates_all_products_instead_of_limiting_the_selection(): void
     {
         $this->prepareStorefront();

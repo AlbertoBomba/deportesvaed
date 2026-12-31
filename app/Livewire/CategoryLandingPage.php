@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Support\ProductPersonalization;
 use App\Support\StorefrontCatalog;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -161,21 +162,28 @@ class CategoryLandingPage extends Component
                     $visibleProducts()->select((new Product)->getQualifiedKeyName())
                 ))
                 ->with('option')
+                ->orderBy('id')
                 ->get()
-                ->groupBy('product_option_id')
-                ->map(function ($values): array {
+                ->groupBy(fn (ProductOptionValue $value): string => Str::lower(Str::squish(
+                    $value->option->translate('label') ?: $value->option->translate('name')
+                )))
+                ->map(function (EloquentCollection $values): array {
                     $option = $values->first()->option;
 
                     return [
                         'id' => $option->id,
+                        'option_ids' => $values->pluck('product_option_id')->unique()->all(),
                         'name' => $option->translate('label') ?: $option->translate('name'),
                         'values' => $values
-                            ->unique('id')
-                            ->sortBy(fn (ProductOptionValue $value): ?string => $value->translate('name'))
-                            ->map(fn (ProductOptionValue $value): array => [
-                                'id' => $value->id,
-                                'name' => $value->translate('name'),
+                            ->groupBy(fn (ProductOptionValue $value): string => Str::lower(Str::squish(
+                                (string) $value->translate('name')
+                            )))
+                            ->map(fn (EloquentCollection $values): array => [
+                                'id' => $values->first()->id,
+                                'ids' => $values->modelKeys(),
+                                'name' => $values->first()->translate('name'),
                             ])
+                            ->sortBy('name')
                             ->values(),
                     ];
                 })
@@ -235,9 +243,15 @@ class CategoryLandingPage extends Component
                 continue;
             }
 
+            $optionGroup = $optionGroups->first(
+                fn (array $group): bool => in_array((int) $optionId, $group['option_ids'], true)
+            );
+            $optionValue = $optionGroup
+                ? $optionGroup['values']->first(fn (array $value): bool => in_array((int) $valueId, $value['ids'], true))
+                : null;
+
             $query->whereHas('variants.values', fn (Builder $query) => $query
-                ->where('product_option_id', $optionId)
-                ->whereKey($valueId));
+                ->whereKey($optionValue['ids'] ?? []));
         }
 
         $priceSortQuery = Price::query()
