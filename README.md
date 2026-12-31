@@ -76,6 +76,10 @@ reinicia los procesos de larga duración. Revisa los textos legales antes de pub
 
 ### Productos de Jim Sports
 
+Consulta la [guía completa de integración con Jim Sports](INTEGRACION_JIM_SPORTS.md)
+para conocer su funcionamiento, configuración, comandos del servidor, avisos,
+sincronización de stock y transición de pruebas a producción.
+
 Configura `JIM_SPORTS_API_KEY` en el entorno privado y ejecuta las migraciones
 pendientes. No guardes la clave en el repositorio. La clave facilitada para pruebas
 da acceso a datos de prueba; confirma con Jim Sports qué datos devuelve la clave
